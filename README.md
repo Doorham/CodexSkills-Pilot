@@ -6,7 +6,7 @@
 
 ### Codex 工具箱
 
-安装 [CodexTools 0.32.32](https://github.com/Doorham/CodexPlugins/releases/tag/toolbox-v0.32.32)，打开顶部「Skill」，选择「魔兽世界奥山协助 → 安装 Skill」。点击「检查更新」可以查看版本；出现「更新 Skill」后点击才会更新。目标机器需要 Codex、Git for Windows 和可用的 GitHub 网络。
+在工具箱「插件中心」安装「Skill 中心」，然后到「本机」打开，选择「魔兽世界奥山协助 → 安装 Skill」。新版 [CodexTools 0.32.33](https://github.com/Doorham/CodexPlugins/releases/tag/toolbox-v0.32.33) 已移除旧内置页。点击「检查更新」可以查看版本；出现「更新 Skill」后点击才会更新。目标机器需要 Codex、Git for Windows 和可用的 GitHub 网络。
 
 ### Codex 原生命令
 
