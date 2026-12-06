@@ -10,7 +10,7 @@ codex plugin add wow-alterac-valley@doorham-skills-pilot
 codex plugin list --marketplace doorham-skills-pilot
 ```
 
-也可添加目录后在 Codex 桌面端的插件页选择「Doorham Skills 试用」，安装「魔兽世界奥山协助」。新开 Codex 聊天，在 Skill 选择器中搜索「魔兽世界奥山协助」或 `wow-alterac-valley`。
+也可添加目录后在 Codex 桌面端的插件页选择「Doorham Skills 试用」，安装「魔兽世界奥山协助」。新开 Codex 聊天，在 Skill 选择器中搜索「魔兽世界奥山协助」，或在聊天里输入 `$wow-alterac-valley:wow-alterac-valley`。
 
 ## 更新
 
