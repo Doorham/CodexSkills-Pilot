@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: 奥山状态
+## Notes: 从暴雪战场接口读取奥特兰克山谷队列、进场和赛果
+## Version: 0.1.0
+
+AlteracState.lua

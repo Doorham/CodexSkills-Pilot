@@ -1,0 +1,20 @@
+{
+  "name": "doorham-skills-pilot",
+  "interface": {
+    "displayName": "Doorham Skills 试用"
+  },
+  "plugins": [
+    {
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "name": "wow-alterac-valley",
+      "source": {
+        "path": "./plugins/wow-alterac-valley",
+        "source": "local"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
