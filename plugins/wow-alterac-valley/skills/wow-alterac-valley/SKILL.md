@@ -9,6 +9,8 @@ description: 在 Windows 版魔兽世界协助奥特兰克山谷代排。通过 
 
 使用 Windows x64、包含 `Wow.exe` 的 `_forever_` 版魔兽世界客户端 1.60.1（插件接口 16001）。本包内含 AlteracState 游戏插件、信号音和接收器。脚本复用已装的 .NET 8 Runtime，缺失时从微软安装到当前用户目录。游戏画面、键鼠和频道动作需要可用的游戏窗口与 Computer Use。频道发言仍须当次授权。
 
+首次在新电脑使用时，可从本 Skill 目录运行 `powershell.exe -NoProfile -File scripts/Avstate.ps1 -Action Prepare` 检查客户端并准备组件。自动定位失败时加 `-GameRoot '<实际 _forever_ 目录>'`。在游戏内加载 AlteracState 后，启动监听，再输入 `/avstate test`，确认收到 `state=test`。遇到客户端版本不符或已装 AlteracState 内容不同，报告实际差异，保留原有安装。
+
 ## 接手时确定职责
 
 - 连续代排并托管场内时，独立执行三项工作：插件驱动的排队、进出场和续排，出洞后定时向战场中部推进，每 4 分钟看图并按授权播报。当前用户明确只交代其中一项时，按其指定范围执行。用户纠正其中一项的优先级或信息来源时，仍执行已交代的其他项，除非用户明确取消。
