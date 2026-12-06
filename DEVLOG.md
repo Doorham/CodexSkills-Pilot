@@ -1,5 +1,10 @@
 # 开发日志
 
+## 2026-12-07 · CodexTools Skill 页面
+
+- Doorham 在工具箱 0.32.31 新增 Skill 页，首版提供奥山协助。通过 Codex 原生接口安装、更新，Skill 仓库和当前版本 0.1.2 沿用。
+- 验证首次安装、旧版升级、检查时不写入、失败后重试、避免重复点击，以及安装包匿名下载的 SHA-256。下载入口见 [工具箱 Release](https://github.com/Doorham/CodexPlugins/releases/tag/toolbox-v0.32.31)。
+
 ## 2026-12-07 · 公开 GitHub 目录
 
 - 将现有目录开放给无 Z 盘的 Windows 电脑读取，保留 Codex 插件 ID 与 Skill 版本 0.1.2。README 记录安装、更新、游戏依赖和首次联调。
