@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "wow-alterac-valley",
-  "version": "0.1.4",
-  "description": "Windows 魔兽世界奥特兰克山谷、暗矛群岛和战歌峡谷协助，含奥山 AlteracState 插件和本地状态接收器。",
+  "version": "0.1.5",
+  "description": "Windows 魔兽世界奥特兰克山谷、暗矛群岛、战歌峡谷和阿拉希盆地协助，含奥山信号接收器及游戏内复活提示。",
   "extensions": {
     "com.openai": {
       "interface": {

@@ -16,7 +16,7 @@ if ($Action -eq 'InstallAddon') {
 }
 
 $addon = $addonResult | ConvertFrom-Json
-if ($Action -eq 'Listen' -and $addon.state -eq 'installed') {
+if ($Action -eq 'Listen' -and $addon.state -in @('installed', 'updated')) {
     [ordered]@{ component = 'addon'; state = $addon.state; path = $addon.path } | ConvertTo-Json -Compress
 }
 

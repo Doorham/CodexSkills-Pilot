@@ -1,4 +1,4 @@
-local addonName = ...
+local addonName, addon = ...
 local alteracInstanceID = 30
 local alteracNames = {
     ["奥特兰克山谷"] = true,
@@ -189,6 +189,8 @@ SlashCmdList.ALTERACSTATE = function(message)
     local command = message:match("^%s*(%S*)")
     if command == "test" then
         Report("test")
+    elseif command == "test-revived" and addon.testRevived then
+        addon.testRevived()
     elseif command == "send" then
         if not Refresh() then
             Report(state)

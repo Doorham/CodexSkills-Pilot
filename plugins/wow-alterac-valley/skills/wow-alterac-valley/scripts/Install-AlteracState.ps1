@@ -40,24 +40,86 @@ $addons = Join-Path $client.FullName 'Interface\AddOns'
 $destination = Join-Path $addons 'AlteracState'
 $files = @(Get-ChildItem -LiteralPath $source -Recurse -File)
 
-if (Test-Path -LiteralPath $destination) {
+$legacyTextHashes = @{
+    'AlteracState.lua' = @(
+        '2c456ace9af9913a813fc7fcec1efba9d033ba0d4661286e1c147ed480fbb103' # Original release
+        'bd8770f3e86f3244625e4da793a72604c3b1f01fd377f797edede982aebdd454' # Inline revival preview
+    )
+    'AlteracState.toc' = 'fcb36a535c53cbeee5f7b127b8c909304b7eaea3b400c6d6e0629f96a71181e7'
+}
+
+function Get-NormalizedTextHash([string]$Path) {
+    $contents = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8).Replace("`r`n", "`n")
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($contents)
+        return [BitConverter]::ToString($algorithm.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+    }
+    finally { $algorithm.Dispose() }
+}
+
+$existing = Test-Path -LiteralPath $destination -PathType Container
+if ($existing) {
+    $addonDirectory = Get-Item -LiteralPath $destination
+    if ($addonDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Existing AlteracState is a junction or symbolic link: $destination"
+    }
+
+    $changes = @()
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($source.Length + 1)
         $installed = Join-Path $destination $relative
-        if (-not (Test-Path -LiteralPath $installed -PathType Leaf) -or
-            (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
-            throw "Existing AlteracState differs at '$relative': $destination"
+        if (Test-Path -LiteralPath $installed -PathType Leaf) {
+            if ((Get-FileHash -LiteralPath $installed).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) {
+                continue
+            }
+            if ($legacyTextHashes.ContainsKey($relative)) {
+                $installedHash = Get-NormalizedTextHash $installed
+                if ($installedHash -eq (Get-NormalizedTextHash $file.FullName)) {
+                    continue
+                }
+                if ($installedHash -in $legacyTextHashes[$relative]) {
+                    $changes += $relative
+                    continue
+                }
+            }
         }
+        elseif ($relative -in @('Revival.lua', 'Sounds\revived.ogg') -and
+            -not (Test-Path -LiteralPath $installed)) {
+            $changes += $relative
+            continue
+        }
+        throw "Existing AlteracState differs at '$relative': $destination"
     }
-    @{ state = 'already_installed'; path = $destination } | ConvertTo-Json -Compress
-    return
+    if ($changes.Count -eq 0) {
+        @{ state = 'already_installed'; path = $destination } | ConvertTo-Json -Compress
+        return
+    }
 }
 
 $null = New-Item -ItemType Directory -Path $addons -Force
 $stage = Join-Path $addons ('.alterac-state-' + [guid]::NewGuid().ToString('N'))
 try {
     Copy-Item -LiteralPath $source -Destination $stage -Recurse
-    [IO.Directory]::Move($stage, $destination)
+    if ($existing) {
+        # Stage the assets first and switch the load list last. Each completed step can be retried.
+        foreach ($relative in @('Sounds\revived.ogg', 'Revival.lua', 'AlteracState.lua', 'AlteracState.toc')) {
+            if ($relative -notin $changes) { continue }
+            $stagedFile = Join-Path $stage $relative
+            $installed = Join-Path $destination $relative
+            if (Test-Path -LiteralPath $installed -PathType Leaf) {
+                [IO.File]::Replace($stagedFile, $installed, ($stagedFile + '.previous'))
+            }
+            else {
+                [IO.File]::Move($stagedFile, $installed)
+            }
+        }
+        $state = 'updated'
+    }
+    else {
+        [IO.Directory]::Move($stage, $destination)
+        $state = 'installed'
+    }
 }
 finally {
     if (Test-Path -LiteralPath $stage -PathType Container) {
@@ -68,4 +130,4 @@ finally {
         }
     }
 }
-@{ state = 'installed'; path = $destination } | ConvertTo-Json -Compress
+@{ state = $state; path = $destination } | ConvertTo-Json -Compress

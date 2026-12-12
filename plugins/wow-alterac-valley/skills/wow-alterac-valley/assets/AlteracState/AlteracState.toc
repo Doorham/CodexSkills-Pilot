@@ -1,6 +1,7 @@
 ## Interface: 16001
 ## Title: 奥山状态
-## Notes: 从暴雪战场接口读取奥特兰克山谷队列、进场和赛果
-## Version: 0.1.0
+## Notes: 读取奥特兰克山谷队列与赛果，并在战场内提示实际复活
+## Version: 0.1.1
 
+Revival.lua
 AlteracState.lua
