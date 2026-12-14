@@ -1,7 +1,7 @@
 {
-  "version": "0.1.15",
-  "tag": "wow-alterac-valley-v0.1.15",
-  "archive": "wow-alterac-valley-components-0.1.15.zip",
+  "version": "0.1.16",
+  "tag": "wow-alterac-valley-v0.1.16",
+  "archive": "wow-alterac-valley-components-0.1.16.zip",
   "sha256": "5e1e2b81b5771ed979f971407aa03a31762e56c51b3e1fd670cf90ec0b3d4bf0",
   "files": {
     "assets/AlteracState/AlteracState.lua": "a02896710dad2a9a02d5bd2506ff6f7aa6a685472cbeb5c70296f0c0945476f7",
