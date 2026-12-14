@@ -58,6 +58,7 @@ if($Action -eq 'Prepare'){
        addon=$addon.state;path=$addon.path;keys=$controls.state;keyPath=$controls.path
        dotnet=$dotnet;receiver=$receiver;sessionModule=([uri]$module).AbsoluteUri
        reloadRequired=($addon.state -ne 'already_installed' -or $controls.state -ne 'already_installed')
+       setupCommand='/avstate setup';setupExpected='[AlteracState] 4/4'
        liveCheckRequired=$true
     } | ConvertTo-Json -Compress
     return

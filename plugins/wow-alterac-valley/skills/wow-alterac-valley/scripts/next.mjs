@@ -54,6 +54,10 @@ function decide(s) {
   if (s.阶段 !== '场外') return '核实当前阶段'
   if (s.允许续排 !== true) return '保留队列并核对续排条件'
   if (s.背包已核 !== true) return '核对余额和约定奖章'
+  if (s.队列 !== '有效邀请') {
+    if (s.快捷设置 === '待执行') return '执行 /avstate setup 并核实本轮 4/4'
+    if (s.快捷设置 === '待补核') return '核对插件加载和未确认的设置项'
+  }
   if (s.准备完成 !== true) return '补齐必需准备'
   if (s.队列 === '有效邀请') return '接受并核实进场'
   if (s.队列 !== '已排' && s.队列 !== '空') return '核实队列'

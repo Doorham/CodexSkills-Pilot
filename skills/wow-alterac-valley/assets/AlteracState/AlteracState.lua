@@ -184,10 +184,149 @@ frame:SetScript("OnEvent", function(_, event, winner)
     end
 end)
 
+local settings = {
+    {"autoInteract", "点击移动", 1},
+    {"cameraSmoothTrackingStyle", "点击移动视角", 2},
+    {"cameraSmoothStyle", "镜头跟随", 2},
+    {"Sound_EnableSoundWhenGameIsInBG", "背景声音", 1},
+}
+local getSetting = C_CVar and C_CVar.GetCVar or GetCVar
+local setSetting = C_CVar and C_CVar.SetCVar or SetCVar
+
+local function readSetting(key)
+    local ok, value = pcall(getSetting, key)
+    if ok and not (issecretvalue and issecretvalue(value)) then
+        return tonumber(value)
+    end
+end
+
+local panel, boxes = nil, {}
+local function refreshBoxes()
+    for i, box in ipairs(boxes) do
+        local item = settings[i]
+        local value = readSetting(item[1])
+        box:SetChecked(value == item[3])
+        if value == nil then box:Disable() else box:Enable() end
+    end
+end
+
+local function togglePanel()
+    if panel then
+        if panel:IsShown() then panel:Hide() else refreshBoxes() panel:Show() end
+        return
+    end
+    panel = CreateFrame("Frame", "AlteracStateOptions", UIParent)
+    panel:SetSize(304, 196)
+    panel:SetPoint("CENTER")
+    panel:SetFrameStrata("DIALOG")
+    panel:EnableMouse(true)
+    local bg = panel:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.035, 0.045, 0.065, 0.96)
+    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -14)
+    title:SetText(addonName)
+    local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT")
+    close:SetScript("OnClick", function() panel:Hide() end)
+    for i, item in ipairs(settings) do
+        local box = CreateFrame("CheckButton", "AlteracStateOption"..i, panel, "UICheckButtonTemplate")
+        boxes[i] = box
+        box:SetSize(28, 28)
+        box:SetPoint("TOPLEFT", 12, -40 - (i-1)*36)
+        local label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        label:SetPoint("LEFT", box, "RIGHT", 4, 0)
+        label:SetText(item[2] .. (item[3] == 2 and " · 总是调整视角" or ""))
+        box:SetHitRectInsets(0, -236, 0, 0)
+        box:SetScript("OnClick", function(self)
+            local target = self:GetChecked() and item[3] or 0
+            if readSetting(item[1]) ~= nil then
+                pcall(setSetting, item[1], tostring(target))
+            end
+            refreshBoxes()
+            if readSetting(item[1]) ~= target then
+                print("[AlteracState] 未生效：" .. item[2])
+            end
+        end)
+    end
+    refreshBoxes()
+end
+
+local function applySettings()
+    for _, item in ipairs(settings) do
+        local current = readSetting(item[1])
+        if current and current ~= item[3] then
+            pcall(setSetting, item[1], tostring(item[3]))
+        end
+    end
+    refreshBoxes()
+    local failures = {}
+    for _, item in ipairs(settings) do
+        local current = readSetting(item[1])
+        if current ~= item[3] then
+            failures[#failures+1] = item[2] .. "（" .. (current or "无法读取") .. "）"
+        end
+    end
+    if #failures == 0 then
+        print("[AlteracState] 4/4 已确认：点击移动已开，两处视角均为总是调整，背景声音已开。")
+    else
+        print("[AlteracState] 未通过：" .. table.concat(failures, "、"))
+    end
+end
+
+local function showSettings(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:SetText(addonName)
+    for _, item in ipairs(settings) do
+        local value = readSetting(item[1])
+        local ok = value == item[3]
+        local status = ok and (value == 2 and "总是调整视角" or "已开启")
+            or (value and "待调整" or "无法读取")
+        GameTooltip:AddDoubleLine(item[2], status, 1, 1, 1, ok and 0.35 or 1, ok and 1 or 0.55, 0.35)
+    end
+    GameTooltip:AddLine("左键打开或关闭设置", 1, 0.82, 0)
+    GameTooltip:Show()
+end
+
+local function createMinimapButton()
+    if not Minimap or _G.AlteracStateMinimapButton then return end
+    local button = CreateFrame("Button", "AlteracStateMinimapButton", Minimap)
+    button:SetSize(32, 32)
+    button:SetFrameStrata("MEDIUM")
+    button:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+    local radius = Minimap:GetWidth() / 2 + 3
+    button:SetPoint("CENTER", Minimap, "CENTER", -radius * 0.8, -radius * 0.6)
+    local icon = button:CreateTexture(nil, "ARTWORK")
+    icon:SetTexture("Interface\\Icons\\INV_BannerPVP_02")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER")
+    icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
+    local rim = button:CreateTexture(nil, "OVERLAY")
+    rim:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    rim:SetSize(54, 54)
+    rim:SetPoint("TOPLEFT", button, "TOPLEFT", 0, 0)
+    button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    button:RegisterForClicks("LeftButtonUp")
+    button:SetScript("OnEnter", showSettings)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:SetScript("OnClick", function(self)
+        GameTooltip:Hide()
+        togglePanel()
+    end)
+end
+
+local launcher = CreateFrame("Frame")
+launcher:RegisterEvent("PLAYER_LOGIN")
+launcher:SetScript("OnEvent", createMinimapButton)
+
 SLASH_ALTERACSTATE1 = "/avstate"
 SlashCmdList.ALTERACSTATE = function(message)
     local command = message:match("^%s*(%S*)")
-    if command == "test" then
+    if command == "setup" then
+        applySettings()
+    elseif command == "options" then
+        togglePanel()
+    elseif command == "test" then
         Report("test")
     elseif command == "test-revived" and addon.testRevived then
         addon.testRevived()
@@ -196,6 +335,6 @@ SlashCmdList.ALTERACSTATE = function(message)
             Report(state)
         end
     else
-        print("[奥山状态] " .. labels[ReadState()] .. "  /avstate send 重发，/avstate test 测试接收器")
+        print("[奥山状态] " .. labels[ReadState()] .. "  /avstate setup 设置，/avstate send 重发，/avstate test 测试接收器")
     end
 end

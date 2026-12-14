@@ -1,11 +1,11 @@
 {
-  "version": "0.1.14",
-  "tag": "wow-alterac-valley-v0.1.14",
-  "archive": "wow-alterac-valley-components-0.1.14.zip",
-  "sha256": "88aee8fdff8bb689f4ab4706936f0945140a55a3bd1f6d991d73cf211ae1c19e",
+  "version": "0.1.15",
+  "tag": "wow-alterac-valley-v0.1.15",
+  "archive": "wow-alterac-valley-components-0.1.15.zip",
+  "sha256": "5e1e2b81b5771ed979f971407aa03a31762e56c51b3e1fd670cf90ec0b3d4bf0",
   "files": {
-    "assets/AlteracState/AlteracState.lua": "81bd653cdef87a18076cc1ad6e9e9d0f1536b03fd9d09a888babf8e0a2b188a8",
-    "assets/AlteracState/AlteracState.toc": "8058e3218a1a6bf2fad65a6e8f27fc5c9f4d03809b6361db0f43e804d672e9f7",
+    "assets/AlteracState/AlteracState.lua": "a02896710dad2a9a02d5bd2506ff6f7aa6a685472cbeb5c70296f0c0945476f7",
+    "assets/AlteracState/AlteracState.toc": "a93e0bcda77ff35784081751394af221793559f78751c21614196e295f9f0baf",
     "assets/AlteracState/Revival.lua": "4a0e2448e508ad4e6ac2d8dfcec4f782c163cba46357477498a6e9015d9b98f6",
     "assets/AlteracState/Sounds/alliance_won.ogg": "77d91d02d5f668a48d3b59a6b09227fbab46e78a89b9f2a8307c020c238049f4",
     "assets/AlteracState/Sounds/draw.ogg": "db6cd05f890730194e98ebc16f91d3e38615356bfc4641a8dc7343c9c1a01e7f",

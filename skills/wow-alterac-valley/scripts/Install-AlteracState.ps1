@@ -61,10 +61,15 @@ $legacyTextHashes = @{
         '8183265d9df5e74545a8c67896deb5ad088dfa1cf57df55b4d3e7e4bfe02d31e'
     )
     'AlteracState.lua' = @(
+        '4b662bb583a563abed31df6ca53bc31ca86322c8a85d993604ee48af43a7da33'
+
         '2c456ace9af9913a813fc7fcec1efba9d033ba0d4661286e1c147ed480fbb103' # Original release
         'bd8770f3e86f3244625e4da793a72604c3b1f01fd377f797edede982aebdd454' # Inline revival preview
     )
-    'AlteracState.toc' = @('a467ea78c60ccd9fb287cf07dfbccbcb276b1b08756aef4ef5bca6f9819ad72b','37dce64ecc727e4fc1436c24bcc1c18dcf75e92c1e97cffe251ba7533ef4c707','fcb36a535c53cbeee5f7b127b8c909304b7eaea3b400c6d6e0629f96a71181e7')
+    'AlteracState.toc' = @(
+        'c8aae147a5820396f0db18c7f5a17d0385e8e044a1f4ce6f7781eef992791cf8' # Local settings preview
+        '8058e3218a1a6bf2fad65a6e8f27fc5c9f4d03809b6361db0f43e804d672e9f7'
+        'a467ea78c60ccd9fb287cf07dfbccbcb276b1b08756aef4ef5bca6f9819ad72b','37dce64ecc727e4fc1436c24bcc1c18dcf75e92c1e97cffe251ba7533ef4c707','fcb36a535c53cbeee5f7b127b8c909304b7eaea3b400c6d6e0629f96a71181e7')
 }
 
 function Get-NormalizedTextHash([string]$Path) {
