@@ -51,7 +51,10 @@ $destination = Join-Path $addons $Addon
 $files = @(Get-ChildItem -LiteralPath $source -Recurse -File)
 
 $legacyTextHashes = @{
-    'AVRevivalKeys.lua' = 'ac72b88b40f64aade5afdea3db2adcc0091c4a77b72a997b04b78b5505995c27'
+    'AVRevivalKeys.lua' = @(
+        'ac72b88b40f64aade5afdea3db2adcc0091c4a77b72a997b04b78b5505995c27'
+        '464bb35785bab97c6a131a456b6d5ffa406b17fe912300bc77879ff5de37ffe4' # 0.1.7
+    )
     'AVRevivalKeys.toc' = '01d6d94fc5f988ce7abd4590f7127bb5b8b17ade4c42fe23ef64a119fd4c701a'
     'Revival.lua' = @()
     'AlteracState.lua' = @(

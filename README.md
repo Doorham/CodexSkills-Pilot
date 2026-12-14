@@ -1,10 +1,10 @@
 # Doorham Skills 试用
 
-「魔兽世界奥山协助」**0.1.7** 支持在 Windows 上协助奥特兰克山谷、暗矛群岛、战歌峡谷和阿拉希盆地代排及场内操作。奥山可用安装包内的 AlteracState 和本地接收器识别队列与赛果。其他战场从游戏画面核对队列、赛况和路线，可选用游戏内的复活提示。
+「魔兽世界奥山协助」**0.1.8** 支持在 Windows 上协助奥特兰克山谷、暗矛群岛、战歌峡谷和阿拉希盆地代排及场内操作。奥山可用安装包内的 AlteracState 和本地接收器识别队列与赛果。其他战场从游戏画面核对队列、赛况和路线，可选用游戏内的复活提示。
 
 ## 安装方式二选一
 
-两版均为 **0.1.7**，战场说明、游戏插件、信号音和接收器相同。已装其中一版即可使用，无需重复安装。
+两版均为 **0.1.8**，战场说明、游戏插件、信号音和接收器相同。已装其中一版即可使用，无需重复安装。
 
 ### 独立版 · 直接用 GitHub 链接安装
 
@@ -47,7 +47,7 @@ codex plugin list --marketplace doorham-skills-pilot
 
 ## 新电脑首次准备
 
-两个版本共用 [0.1.7 配套程序](https://github.com/Doorham/CodexSkills-Pilot/releases/tag/wow-alterac-valley-v0.1.7)。安装 Skill 后首次要求准备或接管时，Codex 执行 Prepare，自动获取组件及校验文件。安装器只复制 Skill 的情况下，在新对话调用本 Skill 说「准备战场依赖」即可。无需另取 ZIP，也不需要旧电脑的缓存。
+两个版本共用 [0.1.8 配套程序](https://github.com/Doorham/CodexSkills-Pilot/releases/tag/wow-alterac-valley-v0.1.8)。安装 Skill 后首次要求准备或接管时，Codex 执行 Prepare，自动获取组件及校验文件。安装器只复制 Skill 的情况下，在新对话调用本 Skill 说「准备战场依赖」即可。无需另取 ZIP，也不需要旧电脑的缓存。
 
 支持 Windows 10 22H2 或 Windows 11 x64、已安装的 `_forever_` 1.60.1 客户端，以及提供 Computer Use 和 Node 子进程的 Codex。首次准备需要访问 GitHub，缺少 .NET 8 时还需访问微软。若存在多个客户端，需明确目标目录。
 
