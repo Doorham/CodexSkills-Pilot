@@ -1,0 +1,133 @@
+param([string]$GameRoot)
+
+$ErrorActionPreference = 'Stop'
+$source = Join-Path (Split-Path $PSScriptRoot -Parent) 'assets\AlteracState'
+if (-not (Test-Path -LiteralPath (Join-Path $source 'AlteracState.toc') -PathType Leaf)) {
+    throw 'AlteracState addon files are missing from the skill.'
+}
+$source = (Get-Item -LiteralPath $source).FullName
+
+if (-not $GameRoot) {
+    $clients = @(Get-Process -Name Wow -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.Path) {
+            $directory = Split-Path -LiteralPath $_.Path
+            if ((Split-Path -Path $directory -Leaf) -eq '_forever_') { $directory }
+        }
+    } | Sort-Object -Unique)
+    if ($clients.Count -eq 0) {
+        $clients = @(@(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object {
+            $directory = Join-Path $_ 'World of Warcraft\_forever_'
+            if (Test-Path -LiteralPath (Join-Path $directory 'Wow.exe') -PathType Leaf) { $directory }
+        } | Sort-Object -Unique)
+    }
+    if ($clients.Count -ne 1) {
+        throw 'Provide the verified WoW client directory with -GameRoot.'
+    }
+    $GameRoot = $clients[0]
+}
+
+$client = Get-Item -LiteralPath $GameRoot
+$clientExe = Join-Path $client.FullName 'Wow.exe'
+if (-not $client.PSIsContainer -or $client.Name -ne '_forever_' -or -not (Test-Path -LiteralPath $clientExe -PathType Leaf)) {
+    throw 'Expected the _forever_ client directory containing Wow.exe.'
+}
+$clientVersion = (Get-Item -LiteralPath $clientExe).VersionInfo.FileVersion
+if ($clientVersion -notmatch '^1\.60\.1(?:\.|$)') {
+    throw "AlteracState is verified for client 1.60.1 (interface 16001). Found '$clientVersion'."
+}
+
+$addons = Join-Path $client.FullName 'Interface\AddOns'
+$destination = Join-Path $addons 'AlteracState'
+$files = @(Get-ChildItem -LiteralPath $source -Recurse -File)
+
+$legacyTextHashes = @{
+    'AlteracState.lua' = @(
+        '2c456ace9af9913a813fc7fcec1efba9d033ba0d4661286e1c147ed480fbb103' # Original release
+        'bd8770f3e86f3244625e4da793a72604c3b1f01fd377f797edede982aebdd454' # Inline revival preview
+    )
+    'AlteracState.toc' = 'fcb36a535c53cbeee5f7b127b8c909304b7eaea3b400c6d6e0629f96a71181e7'
+}
+
+function Get-NormalizedTextHash([string]$Path) {
+    $contents = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8).Replace("`r`n", "`n")
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes($contents)
+        return [BitConverter]::ToString($algorithm.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+    }
+    finally { $algorithm.Dispose() }
+}
+
+$existing = Test-Path -LiteralPath $destination -PathType Container
+if ($existing) {
+    $addonDirectory = Get-Item -LiteralPath $destination
+    if ($addonDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Existing AlteracState is a junction or symbolic link: $destination"
+    }
+
+    $changes = @()
+    foreach ($file in $files) {
+        $relative = $file.FullName.Substring($source.Length + 1)
+        $installed = Join-Path $destination $relative
+        if (Test-Path -LiteralPath $installed -PathType Leaf) {
+            if ((Get-FileHash -LiteralPath $installed).Hash -eq (Get-FileHash -LiteralPath $file.FullName).Hash) {
+                continue
+            }
+            if ($legacyTextHashes.ContainsKey($relative)) {
+                $installedHash = Get-NormalizedTextHash $installed
+                if ($installedHash -eq (Get-NormalizedTextHash $file.FullName)) {
+                    continue
+                }
+                if ($installedHash -in $legacyTextHashes[$relative]) {
+                    $changes += $relative
+                    continue
+                }
+            }
+        }
+        elseif ($relative -in @('Revival.lua', 'Sounds\revived.ogg') -and
+            -not (Test-Path -LiteralPath $installed)) {
+            $changes += $relative
+            continue
+        }
+        throw "Existing AlteracState differs at '$relative': $destination"
+    }
+    if ($changes.Count -eq 0) {
+        @{ state = 'already_installed'; path = $destination } | ConvertTo-Json -Compress
+        return
+    }
+}
+
+$null = New-Item -ItemType Directory -Path $addons -Force
+$stage = Join-Path $addons ('.alterac-state-' + [guid]::NewGuid().ToString('N'))
+try {
+    Copy-Item -LiteralPath $source -Destination $stage -Recurse
+    if ($existing) {
+        # Stage the assets first and switch the load list last. Each completed step can be retried.
+        foreach ($relative in @('Sounds\revived.ogg', 'Revival.lua', 'AlteracState.lua', 'AlteracState.toc')) {
+            if ($relative -notin $changes) { continue }
+            $stagedFile = Join-Path $stage $relative
+            $installed = Join-Path $destination $relative
+            if (Test-Path -LiteralPath $installed -PathType Leaf) {
+                [IO.File]::Replace($stagedFile, $installed, ($stagedFile + '.previous'))
+            }
+            else {
+                [IO.File]::Move($stagedFile, $installed)
+            }
+        }
+        $state = 'updated'
+    }
+    else {
+        [IO.Directory]::Move($stage, $destination)
+        $state = 'installed'
+    }
+}
+finally {
+    if (Test-Path -LiteralPath $stage -PathType Container) {
+        $staged = Get-Item -LiteralPath $stage
+        if ($staged.FullName -eq $stage -and $staged.Parent.FullName -eq $addons -and
+            -not ($staged.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Remove-Item -LiteralPath $staged.FullName -Recurse -Force
+        }
+    }
+}
+@{ state = $state; path = $destination } | ConvertTo-Json -Compress
