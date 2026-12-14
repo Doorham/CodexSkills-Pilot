@@ -52,16 +52,19 @@ $files = @(Get-ChildItem -LiteralPath $source -Recurse -File)
 
 $legacyTextHashes = @{
     'AVRevivalKeys.lua' = @(
+        '815a4f41534abd59b0ac79395c320b7a5af6ebbb4d12ecc5f9f4a12db2dd165e'
         'ac72b88b40f64aade5afdea3db2adcc0091c4a77b72a997b04b78b5505995c27'
         '464bb35785bab97c6a131a456b6d5ffa406b17fe912300bc77879ff5de37ffe4' # 0.1.7
     )
-    'AVRevivalKeys.toc' = '01d6d94fc5f988ce7abd4590f7127bb5b8b17ade4c42fe23ef64a119fd4c701a'
-    'Revival.lua' = @()
+    'AVRevivalKeys.toc' = @('db88816667c1c82ff5da26261d5ab7f47190ae3f33ee60f54760cd38e26a3573','11ced84eb845ad7525f96f4927c908fc9bd1d8eb5793afa71968e491440cb685','01d6d94fc5f988ce7abd4590f7127bb5b8b17ade4c42fe23ef64a119fd4c701a')
+    'Revival.lua' = @(
+        '8183265d9df5e74545a8c67896deb5ad088dfa1cf57df55b4d3e7e4bfe02d31e'
+    )
     'AlteracState.lua' = @(
         '2c456ace9af9913a813fc7fcec1efba9d033ba0d4661286e1c147ed480fbb103' # Original release
         'bd8770f3e86f3244625e4da793a72604c3b1f01fd377f797edede982aebdd454' # Inline revival preview
     )
-    'AlteracState.toc' = 'fcb36a535c53cbeee5f7b127b8c909304b7eaea3b400c6d6e0629f96a71181e7'
+    'AlteracState.toc' = @('a467ea78c60ccd9fb287cf07dfbccbcb276b1b08756aef4ef5bca6f9819ad72b','37dce64ecc727e4fc1436c24bcc1c18dcf75e92c1e97cffe251ba7533ef4c707','fcb36a535c53cbeee5f7b127b8c909304b7eaea3b400c6d6e0629f96a71181e7')
 }
 
 function Get-NormalizedTextHash([string]$Path) {

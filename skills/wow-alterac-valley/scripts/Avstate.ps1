@@ -1,9 +1,11 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Prepare','Listen','InstallAddon')]
+    [ValidateSet('Prepare','Listen','InstallAddon','SelfTest')]
     [string]$Action,
-    [string]$GameRoot
+    [string]$GameRoot,
+    [switch]$Alterac,
+    [switch]$SkipReceiver
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -28,7 +30,17 @@ $bundle=& (Join-Path $PSScriptRoot 'Get-Components.ps1')
 $keys=Join-Path $bundle 'scripts\RevivalKeys'
 $module=Join-Path $keys 'Session.mjs'
 $receiver=Join-Path $bundle 'scripts\Receiver\AlteracStateReceiver.exe'
-$dotnet=& (Join-Path $PSScriptRoot 'Get-AvstateDotnet.ps1')
+if($Action -eq 'SelfTest'){
+    & (Join-Path $keys 'RevivalKeys.exe') --test
+    if($LASTEXITCODE -ne 0){throw 'Self-test failed'}
+    return
+}
+if($Action -eq 'Listen' -or $Alterac -or -not $SkipReceiver){
+    $dotnet=& (Join-Path $PSScriptRoot 'Get-AvstateDotnet.ps1')
+}else{
+    $dotnet=$null
+    $receiver=$null
+}
 if($Action -eq 'Prepare'){
     $selftest=& (Join-Path $keys 'RevivalKeys.exe') --test
     if($LASTEXITCODE -ne 0 -or -not ($selftest -match 'PASS:')){throw 'RevivalKeys test failed. Check 64-bit Windows and .NET Framework 4.8.'}
