@@ -1,7 +1,7 @@
 {
-  "version": "0.1.10",
-  "tag": "wow-alterac-valley-v0.1.10",
-  "archive": "wow-alterac-valley-components-0.1.10.zip",
+  "version": "0.1.11",
+  "tag": "wow-alterac-valley-v0.1.11",
+  "archive": "wow-alterac-valley-components-0.1.11.zip",
   "sha256": "7d0fe4c7fe572838e3f7213504d8640e1733993aa5f81ead0307ba686e8ce6af",
   "files": {
     "assets/AlteracState/AlteracState.lua": "4b662bb583a563abed31df6ca53bc31ca86322c8a85d993604ee48af43a7da33",
@@ -33,7 +33,7 @@
     "scripts/RevivalKeys/RevivalKeys.cs": "12ee68021dc919103aebf2724c83e81c51840c17914ce1e6dc589961d136c247",
     "scripts/RevivalKeys/RevivalKeys.exe": "810ef8cc3d5fb72aff2e3e69f4fd893ff3527e3e7e1ddf54007fd3cac3f54afe",
     "scripts/RevivalKeys/Session.mjs": "c97e90beaa4e09a8bfaa6039999b105595e038f5962de21fa74edfec02e605d1",
-    "scripts/RevivalKeys/\u4f7f\u7528\u8bf4\u660e.md": "5ece0eb083bbb7ef9ae5338a48e84db1df5cd370e508449a98cbe0f7875141d3",
-    "scripts/RevivalKeys/\u81ea\u68c0.cmd": "c306af69f1a04ee966bc7d09a470635781bfc1c691b1480ecbd8678ca83ea5a4"
+    "scripts/RevivalKeys/使用说明.md": "5ece0eb083bbb7ef9ae5338a48e84db1df5cd370e508449a98cbe0f7875141d3",
+    "scripts/RevivalKeys/自检.cmd": "c306af69f1a04ee966bc7d09a470635781bfc1c691b1480ecbd8678ca83ea5a4"
   }
 }

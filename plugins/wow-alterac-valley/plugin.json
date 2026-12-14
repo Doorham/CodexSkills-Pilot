@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "wow-alterac-valley",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Windows 魔兽世界奥特兰克山谷、暗矛群岛、战歌峡谷和阿拉希盆地协助，自动准备两个游戏插件、接收器和职业按键组件。",
   "extensions": {
     "com.openai": {
