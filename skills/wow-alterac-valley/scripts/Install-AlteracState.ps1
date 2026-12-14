@@ -1,9 +1,10 @@
-param([string]$GameRoot)
+param([string]$GameRoot,[string]$Bundle,[ValidateSet('AlteracState','AVRevivalKeys')][string]$Addon='AlteracState')
 
 $ErrorActionPreference = 'Stop'
-$source = Join-Path (Split-Path $PSScriptRoot -Parent) 'assets\AlteracState'
-if (-not (Test-Path -LiteralPath (Join-Path $source 'AlteracState.toc') -PathType Leaf)) {
-    throw 'AlteracState addon files are missing from the skill.'
+if(-not $Bundle){$Bundle=Split-Path $PSScriptRoot -Parent}
+$source = if($Addon -eq 'AlteracState'){Join-Path $Bundle 'assets\AlteracState'}else{Join-Path $Bundle 'scripts\RevivalKeys\AVRevivalKeys'}
+if (-not (Test-Path -LiteralPath (Join-Path $source "$Addon.toc") -PathType Leaf)) {
+    throw "Missing $Addon files."
 }
 $source = (Get-Item -LiteralPath $source).FullName
 
@@ -18,6 +19,15 @@ if (-not $GameRoot) {
         $clients = @(@(${env:ProgramFiles(x86)}, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object {
             $directory = Join-Path $_ 'World of Warcraft\_forever_'
             if (Test-Path -LiteralPath (Join-Path $directory 'Wow.exe') -PathType Leaf) { $directory }
+        } | Sort-Object -Unique)
+    }
+    if ($clients.Count -eq 0) {
+        $clients=@([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady } | ForEach-Object {
+            $drive=$_.RootDirectory.FullName
+            foreach ($sub in 'World of Warcraft\_forever_', 'Games\World of Warcraft\_forever_', 'Program Files (x86)\World of Warcraft\_forever_','Program Files\World of Warcraft\_forever_') {
+                $directory=Join-Path $drive $sub
+                if(Test-Path -LiteralPath (Join-Path $directory 'Wow.exe') -PathType Leaf){$directory}
+            }
         } | Sort-Object -Unique)
     }
     if ($clients.Count -ne 1) {
@@ -37,10 +47,13 @@ if ($clientVersion -notmatch '^1\.60\.1(?:\.|$)') {
 }
 
 $addons = Join-Path $client.FullName 'Interface\AddOns'
-$destination = Join-Path $addons 'AlteracState'
+$destination = Join-Path $addons $Addon
 $files = @(Get-ChildItem -LiteralPath $source -Recurse -File)
 
 $legacyTextHashes = @{
+    'AVRevivalKeys.lua' = 'ac72b88b40f64aade5afdea3db2adcc0091c4a77b72a997b04b78b5505995c27'
+    'AVRevivalKeys.toc' = '01d6d94fc5f988ce7abd4590f7127bb5b8b17ade4c42fe23ef64a119fd4c701a'
+    'Revival.lua' = @()
     'AlteracState.lua' = @(
         '2c456ace9af9913a813fc7fcec1efba9d033ba0d4661286e1c147ed480fbb103' # Original release
         'bd8770f3e86f3244625e4da793a72604c3b1f01fd377f797edede982aebdd454' # Inline revival preview
@@ -62,9 +75,10 @@ $existing = Test-Path -LiteralPath $destination -PathType Container
 if ($existing) {
     $addonDirectory = Get-Item -LiteralPath $destination
     if ($addonDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-        throw "Existing AlteracState is a junction or symbolic link: $destination"
+        throw "Existing $Addon is a junction or symbolic link: $destination"
     }
 
+    if(@(Get-ChildItem -LiteralPath $destination -Force -Recurse -Attributes ReparsePoint).Count){throw "Refusing redirected files under $destination"}
     $changes = @()
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($source.Length + 1)
@@ -84,12 +98,11 @@ if ($existing) {
                 }
             }
         }
-        elseif ($relative -in @('Revival.lua', 'Sounds\revived.ogg') -and
-            -not (Test-Path -LiteralPath $installed)) {
+        elseif (-not (Test-Path -LiteralPath $installed)) {
             $changes += $relative
             continue
         }
-        throw "Existing AlteracState differs at '$relative': $destination"
+        throw "Existing $Addon differs at '$relative': $destination"
     }
     if ($changes.Count -eq 0) {
         @{ state = 'already_installed'; path = $destination } | ConvertTo-Json -Compress
@@ -103,10 +116,11 @@ try {
     Copy-Item -LiteralPath $source -Destination $stage -Recurse
     if ($existing) {
         # Stage the assets first and switch the load list last. Each completed step can be retried.
-        foreach ($relative in @('Sounds\revived.ogg', 'Revival.lua', 'AlteracState.lua', 'AlteracState.toc')) {
-            if ($relative -notin $changes) { continue }
+        $ordered = @($changes | Where-Object {$_ -notlike '*.toc'}) + @($changes | Where-Object {$_ -like '*.toc'})
+        foreach ($relative in $ordered) {
             $stagedFile = Join-Path $stage $relative
             $installed = Join-Path $destination $relative
+            $null=New-Item -Type Directory -Path (Split-Path $installed -Parent) -Force
             if (Test-Path -LiteralPath $installed -PathType Leaf) {
                 [IO.File]::Replace($stagedFile, $installed, ($stagedFile + '.previous'))
             }

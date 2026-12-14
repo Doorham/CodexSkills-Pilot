@@ -1,17 +1,18 @@
 # Doorham Skills 试用
 
-「魔兽世界奥山协助」**0.1.6** 支持在 Windows 上协助奥特兰克山谷、暗矛群岛、战歌峡谷和阿拉希盆地代排及场内操作。奥山可用安装包内的 AlteracState 和本地接收器识别队列与赛果。其他战场从游戏画面核对队列、赛况和路线，可选用游戏内的复活提示。
+「魔兽世界奥山协助」**0.1.7** 支持在 Windows 上协助奥特兰克山谷、暗矛群岛、战歌峡谷和阿拉希盆地代排及场内操作。奥山可用安装包内的 AlteracState 和本地接收器识别队列与赛果。其他战场从游戏画面核对队列、赛况和路线，可选用游戏内的复活提示。
 
 ## 安装方式二选一
 
-两版均为 **0.1.6**，战场说明、游戏插件、信号音和接收器相同。已装其中一版即可使用，无需重复安装。
+两版均为 **0.1.7**，战场说明、游戏插件、信号音和接收器相同。已装其中一版即可使用，无需重复安装。
 
 ### 独立版 · 直接用 GitHub 链接安装
 
 无需 Codex 工具箱，也不用添加插件市场。把下面这句话复制给 Codex 发送即可。
 
 ```text
-请用 skill-installer 安装这个独立 Skill：https://github.com/Doorham/CodexSkills-Pilot/tree/main/skills/wow-alterac-valley
+请用 skill-installer 安装下方独立 Skill。安装后按 SKILL.md 运行 Prepare，完成依赖安装与自检，不启动游戏接管。
+https://github.com/Doorham/CodexSkills-Pilot/tree/main/skills/wow-alterac-valley
 ```
 
 安装后在新对话中用 `$wow-alterac-valley` 调用。[查看独立版目录](skills/wow-alterac-valley)
@@ -44,11 +45,14 @@ codex plugin list --marketplace doorham-skills-pilot
 
 已安装版本显示在列表中。如果当前客户端刷新目录后仍显示旧版，再执行一次安装命令并核对版本。
 
-## 首次准备
+## 新电脑首次准备
 
-需要 Windows 上可操作游戏窗口的 Computer Use。AlteracState 支持 Windows x64 的魔兽世界 `_forever_` 客户端 1.60.1（接口 16001）。自动定位失败时，可提供实际包含 `Wow.exe` 的 `_forever_` 目录。
+两个版本共用 [0.1.7 配套程序](https://github.com/Doorham/CodexSkills-Pilot/releases/tag/wow-alterac-valley-v0.1.7)。安装 Skill 后首次要求准备或接管时，Codex 执行 Prepare，自动获取组件及校验文件。安装器只复制 Skill 的情况下，在新对话调用本 Skill 说「准备战场依赖」即可。无需另取 ZIP，也不需要旧电脑的缓存。
 
-- **奥山信号监听**可要求 Skill 准备游戏插件和接收器。接收器使用 .NET 8 Runtime，缺失时由准备脚本从微软安装到当前用户目录。在游戏中加载插件后，启动监听并输入 `/avstate test`，确认收到 `state=test`。
-- **其他战场**可从游戏画面直接开始。需要本地复活提示时，只安装 AlteracState，加载后用 `/avstate test-revived` 核对本地提示音和文字。
+支持 Windows 10 22H2 或 Windows 11 x64、已安装的 `_forever_` 1.60.1 客户端，以及提供 Computer Use 和 Node 子进程的 Codex。首次准备需要访问 GitHub，缺少 .NET 8 时还需访问微软。若存在多个客户端，需明确目标目录。
 
-阿拉希真实复活提示在拆分前的本机版本通过实战确认。0.1.5 的安装升级与事件逻辑已在本机隔离环境验证，更新后的游戏内音频回环和异地电脑尚未实测。见 [开发日志](DEVLOG.md)。
+- 两个游戏插件装入对应客户端的 `Interface\AddOns`。旧版已识别文件自动升级，未知修改保留。游戏已在运行时需要确认插件实际加载。
+- 接收器、信号音、按键程序、源码和 Session.mjs 使用当前用户的版本目录。校验压缩包和 31 个文件的 SHA-256，缺失时优先从本机已校验包恢复。缺少 .NET 8 时从微软获取 x64 Runtime 并验证 SHA-512。
+- 程序自检不发键。按键测试只适用于获准的环境，使用前确认适用游戏规则与账号风险。萨满和德鲁伊按当前角色的直接单键绑定工作，宏、组合键、第三方动作条及不同屏幕设置需另行核实。仅在前台接管期间启用，正常等待不因空闲退出，暂停和结束时关闭。
+
+[开发日志](DEVLOG.md)
