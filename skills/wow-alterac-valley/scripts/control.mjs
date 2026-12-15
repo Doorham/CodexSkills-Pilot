@@ -1,3 +1,4 @@
+import {claim} from './next.mjs'
 // One in-flight request. A lost reply never authorizes a replay.
 export function control(sky, window, timeout=4500) {
   let state='background'
@@ -17,7 +18,8 @@ export function control(sky, window, timeout=4500) {
     } finally { clearTimeout(timer) }
   }
   // Only group independent, already decided inputs. Never queue future screen coordinates.
-  async function act({ground,middle,keys=[],observe=false,onKey},canContinue) {
+  async function act({ground,middle,keys=[],observe=false,onKey,action},check) {
+    const canContinue=claim(action,check)
     if(ground && middle) throw Error("Choose one movement input")
     if(ground || middle) {
       if(!(ground || middle).screenshotId)throw Error('Current ground observation required')
@@ -32,16 +34,17 @@ export function control(sky, window, timeout=4500) {
     }
     if(observe && canContinue()) return once('get_window_state',{include_screenshot:true,include_text:false})
   }
-  return {act,activate:()=>once('activate_window'),key:key=>once('press_key',{key}),
-    text:text=>once('type_text',{text}),status:()=>state}
+  return {act,activate:()=>once('activate_window'),key:(key,action,check)=>act({keys:[key],action},check),
+    text:(text,action,check)=>{if(claim(action,check)())return once('type_text',{text})},status:()=>state}
 }
 
 // Resolve bindings at execution. No game-specific state in the input controller.
-export async function execute(c, {advance,skill,toggle}, {ground,middle,bindings,canContinue,onKey}) {
-  if (!advance && !skill && !toggle) return
+export async function execute(c, action, {ground,middle,bindings,canContinue,onKey}) {
+  const {advance,skill,toggle,blocked}=action
+  if (blocked || (!advance && !skill && !toggle)) return
   if (toggle && !middle) throw Error('Missing middle-click point')
   if (advance && !ground) throw Error('Missing ground')
   if (skill && !bindings?.[skill]) throw Error('Missing binding: '+skill)
-  return c.act({middle:toggle ? middle : undefined,ground:advance ? ground : undefined, keys:skill ? [bindings[skill]] : [],
+  return c.act({action,middle:toggle ? middle : undefined,ground:advance ? ground : undefined, keys:skill ? [bindings[skill]] : [],
     observe:true,onKey},canContinue)
 }
