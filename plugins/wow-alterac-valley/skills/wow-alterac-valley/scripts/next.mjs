@@ -20,13 +20,24 @@ export function claim(action,canContinue) {
 export const next=s=>plan(s).reason
 const block=(reason,extra={})=>({reason,blocked:true,...extra})
 const text=x=>typeof x==='string' && x.trim().length>0
+// Only the body of one current teammate message counts. Never infer a name from the roster.
+export function namedReport(s) {
+  const m=s.队友消息, name=s.角色名
+  if (s.新画面!==true || !text(name) || !m || m.本场新消息!==true ||
+      m.队友!==true || m.本人发言!==false || m.明确指认!==true ||
+      m.目标全名!==name || !text(m.正文) || !/^[\p{L}\p{M}]+(?:-[\p{L}\p{M}]+)?$/u.test(name)) return false
+  const body=m.正文.trim()
+  // Fail closed on questions, quotations, roster names, other subjects and ambiguous clauses.
+  const subject=new RegExp('^(?:举报一下|举报|大家举报|@)?\\s*(?:\\['+name+'\\]|'+name+')(?:[，,：: ]*)','u')
+  if (!subject.test(body)) return false
+  return /^(?:你|他|她|这人|这个人)?(?:就是|是个|是|又在|一直在|一直|正在|在|又)?(?:挂机|挂着机|开脚本|用脚本|使用脚本|脚本狗|脚本|机器人|工作室脚本|由机器人操作)(?:了|的|呢)?(?:[，, ]*(?:大家)?举报(?:他|她|一下)?)?[。！!]*$/u.test(body.replace(subject,''))
+}
 function duty(s) {
   if (!['推进','跟队','守点','交战','交互'].includes(s.职责) || !text(s.对象) || !text(s.现场依据))
     return block('核实当前职责、对象及现场依据')
   if (s.目标已到 && ['推进','跟队'].includes(s.职责)) return block('本段已结束，立即重判目标与防区')
   if (s.职责==='守点' && typeof s.目标已到!=='boolean') return block('先核对是否已到防区')
   if (s.职责==='守点' && s.目标已到) {
-    if (s.只有重复画面===true) return block('重复画面不能续期，核实保护对象与下一行动',{reviewInMs:0})
     if (s.防守仍有效===false) return block('防守依据已失效，重选授权目标或交还')
     if (s.防守仍有效!==true) return block('先核实保护对象与来路')
     if (!text(s.复查条件) || !Number.isFinite(s.观察毫秒) || !Number.isFinite(s.当前毫秒) || s.观察毫秒<0)
@@ -42,18 +53,28 @@ function decide(s) {
   if (s.控制异常 || s.结果未知) return '立即报告并停止连接，只读核实动作结果'
   if (s.人工交还) return '遵守工具交还要求'
   if (s.输入 === '用户') return '让出并立即只读复查'
-  if (s.输入==='空闲' && s.无法观察) return block('停止自动操作并立即请用户接手',{handoff:true})
+  if (s.无法观察) return block('停止自动操作并立即请用户接手',{handoff:true})
   if (s.输入 !== '空闲' || !(s.新画面 === true || s.实时状态 === true)) return '只读核实'
-  if (s.阶段 === '结算') return allow('正常离场并核实回城')
+  if (s.观察毫秒!=null || s.当前毫秒!=null) {
+    const age=s.当前毫秒-s.观察毫秒
+    if (!Number.isFinite(s.观察毫秒) || !Number.isFinite(s.当前毫秒) || s.观察毫秒<0 || age<0 || age>=10000)
+      return block('重新观察现场',{reviewInMs:0})
+  }
+  if (s.只有重复画面) return block('重新核实现场',{reviewInMs:0})
+  if (s.阶段 === '结算') return {exit:'result',reason:'正常离场并核实回城'}
   if (s.阶段 === '场内') {
-    if (s.触发离场) return allow('按地图规则离场并核实')
-    if (s.异常提示) return block('立即报告并核实异常、所在位置和限制')
+    if (s.异常提示) return block('立即报告并核实异常、所在位置和限制',{handoff:true})
+    if (namedReport(s)) return {exit:'named',reason:'队友明确点名指认，取消播报并核实离场'}
     if (s.生命 === '死亡') return allow('释放并确认落点')
     if (s.生命 === '灵魂') return '观察复活与转送'
     if (s.生命 !== '存活') return '核实生命状态'
     if (s.受控) return '观察控制解除'
     if (s.读条中) return block('保护读条，结束或中断时重判')
+    if (s.战况变化) return block('立即重新观察现场',{reviewInMs:0})
     const gate=s.暗矛联盟出口
+    if (gate && (s.战场!=='暗矛群岛' || s.阵营!=='联盟' || !['已顶门','门前','已开'].includes(gate) ||
+        (gate==='已开' ? s.门未开!==false : s.门未开!==true))) return block('核实当前地图、阵营与出口')
+    if (s.门未开!=null && typeof s.门未开!=='boolean')return block('核实栅门状态')
     const waiting=(s.门未开 && gate!=='门前') || gate==='已顶门'
     const stuck=s.卡位 || s.位移失败
     const clear=!s.无可执行目标 && !s.目标已到 && !stuck && !gate && !waiting
@@ -84,16 +105,18 @@ function decide(s) {
         else if (s.冷却结束 !== true) pending='核实公共冷却'
         else return step((route ? route+'，' : '')+'变狼并核实形态','狼')
       }
-      if (pending) return step(!route ? pending : pending==='等足两秒并复核' ? route : route+'，同时'+pending)
-    } else if (s.职业准备 !== '可行动') return allow('按职业流程处理缺项')
+      if (pending) return start || advance ? step(route+'，同时'+pending) : block(pending,guard)
+    } else if (s.职业准备 !== '可行动') return s.职业准备==='自动识别' ? {...guard,profession:true,reason:'核实职业准备'} : s.职业准备==='手动补项' ? {...guard,reason:'按职业流程处理缺项'} : block('核实本轮职业准备')
     if (gate==='门前') return allow('对准门洞中间顶门')
     if (waiting) return block('看栅门是否可通行')
     if (s.暗矛联盟出口 === '已开') return allow('沿中线直穿至门外空地')
     if (s.目标已到 === true) return {...guard,reason:'执行已核实的'+s.职责+'任务并复核结果'}
-    return route ? step(route) : allow('依据当前职责执行并核实结果')
+    return moving && !advance ? block(route) : route ? step(route) : allow('依据当前职责执行并核实结果')
   }
   if (s.异常提示) return block('立即报告并核实异常、所在位置和限制')
   if (s.阶段 !== '场外') return '核实当前阶段'
+  if (s.核对背包===true && s.背包已核!==true && s.允许续排===true)
+    return {inspect:true,reason:'仅打开背包核对余额'}
   if (s.允许续排 !== true) return '保留队列并核对续排条件'
   if (s.背包已核 !== true) return '核对余额和约定奖章'
   if (s.限制解除 !== true) return block('核实逃亡者剩余时间')
@@ -102,7 +125,7 @@ function decide(s) {
   if (s.准备完成 !== true) return allow('补齐必需准备')
   if (!['已排','空','有效邀请'].includes(s.队列)) return '核实队列'
   const audio=s.声音 || {}
-  if (!s.战场) return '核实本轮战场'
+  if (!['奥特兰克山谷','奥山','阿拉希盆地','暗矛群岛','战歌峡谷'].includes(s.战场)) return '核实本轮战场'
   if (audio.复活音 !== true || (s.战场.startsWith('奥') && audio.接收状态 !== 'test')) {
     if (!audio.已测) return allow('实测本轮声音信号')
     if (audio.已重载) return '报告缺失信号，修复后重测'

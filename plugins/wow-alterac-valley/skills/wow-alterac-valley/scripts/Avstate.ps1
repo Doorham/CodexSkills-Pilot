@@ -28,7 +28,7 @@ if($Action -eq 'Prepare'){
 }
 $bundle=& (Join-Path $PSScriptRoot 'Get-Components.ps1')
 $keys=Join-Path $bundle 'scripts\RevivalKeys'
-$module=Join-Path $keys 'Session.mjs'
+$module=Join-Path $PSScriptRoot 'control.mjs'
 $receiver=Join-Path $bundle 'scripts\Receiver\AlteracStateReceiver.exe'
 if($Action -eq 'SelfTest'){
     & (Join-Path $keys 'RevivalKeys.exe') --test
@@ -57,6 +57,7 @@ if($Action -eq 'Prepare'){
        state='files_ready';version=$manifest.version;latest=$latest
        addon=$addon.state;path=$addon.path;keys=$controls.state;keyPath=$controls.path
        dotnet=$dotnet;receiver=$receiver;sessionModule=([uri]$module).AbsoluteUri
+       sessionGuide=(Get-ChildItem -LiteralPath $keys -Filter '*.md' -File | Select-Object -First 1 -ExpandProperty FullName)
        reloadRequired=($addon.state -ne 'already_installed' -or $controls.state -ne 'already_installed')
        setupCommand='/avstate setup';setupExpected='[AlteracState] 4/4'
        liveCheckRequired=$true
