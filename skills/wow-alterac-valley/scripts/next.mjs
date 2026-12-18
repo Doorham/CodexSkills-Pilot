@@ -7,7 +7,7 @@ export function plan(s = {}) {
   current=undefined
   const result=decide(s)
   const action=Object.freeze(typeof result==='string' ? block(result) : result)
-  if (!action.blocked) current={action,used:false,until:performance.now()+(action.reviewInMs ?? 10000)}
+  if (!action.blocked) current={action,used:false,until:performance.now()+(action.inputInMs ?? 10000)}
   return action
 }
 export function claim(action,canContinue) {
@@ -44,7 +44,7 @@ function duty(s) {
       return block('核实防守依据和复查时点')
     const age=s.当前毫秒-s.观察毫秒
     if (age<0 || age>=10000 || !s.新画面 || s.战况变化) return block('立即重新观察防区',{reviewInMs:0})
-    return {reviewInMs:10000-age}
+    return {inputInMs:10000-age,reviewInMs:10000}
   }
   return {}
 }
@@ -64,12 +64,12 @@ function decide(s) {
   if (s.阶段 === '结算') return {exit:'result',reason:'正常离场并核实回城'}
   if (s.阶段 === '场内') {
     if (s.异常提示) return block('立即报告并核实异常、所在位置和限制',{handoff:true})
-    if (namedReport(s)) return {exit:'named',reason:'队友明确点名指认，取消播报并核实离场'}
     if (s.生命 === '死亡') return allow('释放并确认落点')
     if (s.生命 === '灵魂') return '观察复活与转送'
     if (s.生命 !== '存活') return '核实生命状态'
     if (s.受控) return '观察控制解除'
     if (s.读条中) return block('保护读条，结束或中断时重判')
+    const seekCombat=namedReport(s)||s.点名后待交战===true
     if (s.战况变化) return block('立即重新观察现场',{reviewInMs:0})
     const gate=s.暗矛联盟出口
     if (gate && (s.战场!=='暗矛群岛' || s.阵营!=='联盟' || !['已顶门','门前','已开'].includes(gate) ||
@@ -84,6 +84,8 @@ function decide(s) {
         return visible ? {toggle:'stop',reason:'中键结束自动行走，按地形接续'} : '核实自动行走与落点'
     }
     if (s.无可执行目标) return block('停止自动操作并立即请用户接手',{handoff:true})
+    if (seekCombat && !waiting && s.职责!=='交战')
+      return block('立即重判交战目标：主动寻找敌方玩家并参战',{seekCombat:true})
     const guard=waiting || gate==='门前' || gate==='已开' ? {} : duty(s)
     if (guard.blocked) return guard
     if (stuck && !waiting && !s.目标已到) return allow('改选可达空地并核实位移')

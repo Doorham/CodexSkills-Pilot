@@ -3,9 +3,11 @@ import {join} from 'node:path'
 import {randomUUID} from 'node:crypto'
 
 // Shared by both Skill layouts and all chat processes under the Windows account.
-export function ownership(thread, previous, recovery=false) {
+export function ownership(thread, previous, recovery=false, runtime=globalThis.process) {
   if(typeof thread!=='string'||!thread.trim())throw Error('Current thread ID required')
-  const dir=join(process.env.LOCALAPPDATA,'Codex','wow-alterac-valley')
+  const localAppData=runtime?.env?.LOCALAPPDATA
+  if(typeof localAppData!=='string'||!localAppData)throw Error('Explicit LOCALAPPDATA required in restricted runtime')
+  const dir=join(localAppData,'Codex','wow-alterac-valley')
   mkdirSync(dir,{recursive:true})
   const file=join(dir,'input-owner.json'), lock=file+'.lock', nonce=randomUUID()
   function read(){
@@ -29,11 +31,12 @@ export function ownership(thread, previous, recovery=false) {
     if(!old && previous)throw Error('Missing transfer record')
     if(old?.nonce){
       if(!recovery || (previous||thread)!==old.thread)throw Error('Another controller owns input')
-      try{process.kill(old.pid,0);throw Error('Previous controller still alive')}
+      if(!Number.isInteger(old.pid)||typeof runtime?.kill!=='function')throw Error('Cannot verify previous controller process; keep input locked')
+      try{runtime.kill(old.pid,0);throw Error('Previous controller still alive')}
       catch(e){if(e.code!=='ESRCH')throw e}
     }else if(old?.transfer && previous!==old.thread)throw Error('Previous thread ID required')
     else if(previous && old?.thread!==previous)throw Error('Wrong predecessor')
-    return {schema:1,thread,pid:process.pid,nonce,halt:old?.halt===true || !!old?.nonce,
+    return {schema:1,thread,pid:Number.isInteger(runtime?.pid)?runtime.pid:null,nonce,halt:old?.halt===true || !!old?.nonce,
       last:old?.last??null,deadline:old?.deadline??0}
   })
   function update(patch){

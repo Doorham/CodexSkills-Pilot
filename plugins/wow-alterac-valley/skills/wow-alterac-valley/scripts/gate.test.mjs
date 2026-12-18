@@ -16,6 +16,9 @@ for (const 战场 of ['暗矛群岛','阿拉希盆地','奥特兰克山谷','战
  blocked({...travel,战场,目标已到:true})
  assert.equal(p({...travel,战场}).advance,true)
  assert.equal(p({...hold,战场}).reviewInMs,10000)
+ const lateReview=p({...hold,战场,当前毫秒:8864})
+ assert.equal(lateReview.inputInMs,1236)
+ assert.equal(lateReview.reviewInMs,10000)
  for(const x of [{防守仍有效:false},{防守仍有效:undefined},{目标已到:undefined},{当前毫秒:10100},{当前毫秒:99},{当前毫秒:NaN},{复查条件:''},{现场依据:''},{对象:''},{战况变化:true},{新画面:false,实时状态:true},{无法观察:true},{无可执行目标:true}]) blocked({...hold,战场,...x})
 }
 for(const x of [{暂停:true},{实体Esc:true},{输入:'用户'},{达标:true},{人工交还:true},{控制异常:true},{异常提示:true},{生命:'灵魂'},{受控:true},{读条中:true},{暗矛联盟出口:'已顶门'}]) blocked({...travel,...x})
@@ -52,7 +55,14 @@ for(const 战场 of ['暗矛群岛','阿拉希盆地','战歌峡谷','奥特兰�
   assert.equal(a.advance,true,正文)
  }
  for(const msg of [undefined,{}, {...report,队友:false},{...report,本人发言:true},{...report,目标全名:'小明月'},{...report,本场新消息:false},{...report,明确指认:false}])assert.equal(judge(msg).exit,undefined)
- for(const 正文 of ['明月在挂机','明月就是机器人','[明月] 开脚本','举报明月使用脚本！'])assert.equal(judge({...report,正文}).exit,'named')
+ for(const 正文 of ['明月在挂机','明月就是机器人','[明月] 开脚本','举报明月使用脚本！']){
+   const action=judge({...report,正文})
+   assert.equal(action.exit,undefined)
+   assert.equal(action.seekCombat,true)
+   const combat=plan({...world,战场,职责:'交战',对象:'敌方玩家',现场依据:'敌方正在争旗',队友消息:{...report,正文}})
+   assert.equal(combat.exit,undefined)
+   assert.equal(combat.advance,true)
+ }
  for(const x of [{暂停:true},{输入:'用户'},{人工交还:true},{异常提示:true},{控制异常:true},{只有重复画面:true}])assert.equal(plan({...world,战场,...x,队友消息:report}).exit,undefined)
 }
 blocked({...world,暗矛联盟出口:'已开'})
@@ -101,7 +111,10 @@ try{
  await execute(c,move,{ground:point(),canContinue:ok})
  const wrong=await observe({队友消息:{...report,screenshotId:'old'}})
  await assert.rejects(c.exit(point(),wrong,ok))
- const exit=await observe({队友消息:{...report,screenshotId:'s'+(seq+1)}})
+ const reported=await observe({队友消息:{...report,screenshotId:'s'+(seq+1)}})
+ assert.equal(reported.seekCombat,true)
+ await assert.rejects(c.exit(point(),reported,ok))
+ const exit=await observe({阶段:'结算'})
  await c.exit(point(),exit,ok)
  await assert.rejects(c.exit(point(),exit,ok))
  assert.deepEqual(events,['f','right','left'])
@@ -147,6 +160,103 @@ try{
    assert.equal(overdue.record().halt,true)
    await overdue.close()
  }finally{Date.now=real}
+ const slotClicks=[]
+ const slotSky={
+   activate_window(){},
+   get_window_state(){return {screenshots:[{id:'screenshot-0'}]}},
+   click(args){slotClicks.push(args)}
+ }
+ const slots=control(slotSky,1,{thread:'slots',runtime:{env:{LOCALAPPDATA:dir}}})
+ assert.equal(slots.record().pid,null)
+ await slots.activate()
+ const first=await slots.observe()
+ slots.resume({...first,授权恢复:true,现场可执行:true})
+ const firstAction=slots.plan({...base,...outside,...first})
+ const second=await slots.observe()
+ const secondAction=slots.plan({...base,...outside,...second})
+ assert.notEqual(first.screenshotId,second.screenshotId)
+ await assert.rejects(slots.ui({用途:'进场',x:1,y:2,screenshotId:first.screenshotId},secondAction,ok))
+ await assert.rejects(slots.ui({用途:'进场',x:1,y:2,screenshotId:first.screenshotId},firstAction,ok))
+ const third=await slots.observe()
+ const thirdAction=slots.plan({...base,...outside,...third})
+ await slots.ui({用途:'进场',x:1,y:2,screenshotId:third.screenshotId},thirdAction,ok)
+ assert.equal(slotClicks.length,1)
+ assert.equal(slotClicks[0].screenshotId,'screenshot-0')
+ await assert.rejects(slots.ui({用途:'进场',x:1,y:2,screenshotId:third.screenshotId},thirdAction,ok))
+ const fourth=await slots.observe()
+ const fourthAction=slots.plan({...base,...outside,队列:'空',...fourth})
+ await slots.ui({用途:'交互',mouse_button:'right',x:1,y:2,screenshotId:fourth.screenshotId},fourthAction,ok)
+ assert.equal(slotClicks[1].mouse_button,'right')
+ assert.equal(slotClicks[1].screenshotId,'screenshot-0')
+ await slots.close()
+ const realPerformance=globalThis.performance,realNow=Date.now
+ let mono=1000,captures=0,clicks=0,reviews=0,captureElapsed=0
+ const wall=realNow()
+ const clockSky={
+   activate_window(){},
+   get_window_state(){captures++;mono+=captureElapsed;return {screenshots:[{id:'screenshot-0'}]}},
+   click(){clicks++;mono+=1300},
+   press_key(){assert.fail('Expired decision sent input')}
+ }
+ globalThis.performance={now:()=>mono}
+ Date.now=()=>wall+mono
+ try{
+   const guard=control(clockSky,1,{thread:'review-clock',onReview:()=>reviews++})
+   try{
+     await guard.activate()
+     const first=await guard.observe()
+     mono+=8764
+     const action=guard.plan({...world,...hold,...first})
+     assert.equal(action.inputInMs,1236)
+     assert.equal(action.reviewInMs,10000)
+     const due=guard.record().deadline
+     assert.equal(due,Date.now()+10000)
+     const result=await guard.act({action,ground:{x:1,y:1,screenshotId:first.screenshotId},observe:true},ok)
+     assert.ok(result?.screenshotId)
+     assert.equal(clicks,1)
+     assert.equal(captures,2)
+     assert.equal(guard.record().deadline,due,'readback alone cannot renew duty')
+     assert.equal(guard.record().halt,false)
+     await assert.rejects(guard.key('f',action,ok))
+     const reviewed=guard.plan({...world,...hold,...result})
+     assert.equal(reviewed.reviewInMs,10000)
+     assert.equal(guard.record().deadline,Date.now()+10000)
+     assert.ok(guard.record().deadline>due)
+     const fresh=await guard.observe()
+     mono+=5000
+     const late=guard.plan({...world,...hold,...fresh})
+     assert.equal(late.inputInMs,5000)
+     const nextDue=guard.record().deadline
+     mono+=5001
+     await assert.rejects(guard.key('f',late,ok))
+     assert.equal(guard.record().halt,false,'input expiry alone is not a review failure')
+     const pending=await guard.observe()
+     assert.equal(guard.record().deadline,nextDue)
+     mono+=5000
+     const overdue=guard.plan({...world,...hold,...pending})
+     assert.equal(overdue.handoff,true)
+     assert.equal(guard.record().halt,true)
+     assert.equal(reviews,1)
+     const recoveryView=await guard.observe()
+     guard.resume({...recoveryView,授权恢复:true,现场可执行:true})
+     assert.equal(guard.plan({...world,...hold,...recoveryView}).blocked,undefined)
+     assert.equal(guard.record().halt,false)
+     const waitingView=await guard.observe()
+     mono+=100
+     const waiting=guard.plan({...world,...hold,...waitingView,职业准备:'界面萨满',盾:true,狼:false,冷却结束:false})
+     assert.equal(waiting.blocked,true)
+     assert.equal(waiting.reviewInMs,10000,'verified duty still counts while a skill cannot be cast')
+     assert.equal(guard.record().deadline,Date.now()+10000)
+     await assert.rejects(guard.key('f',waiting,ok))
+     captureElapsed=10000
+     await assert.rejects(guard.observe(),/fresh screenshot/)
+     assert.equal(guard.record().halt,true,'a capture reaching the review deadline cannot save it')
+     assert.equal(reviews,2)
+   }finally{await guard.close()}
+ }finally{
+   globalThis.performance=realPerformance
+   Date.now=realNow
+ }
  console.log('PASS: 4 maps, named chat evidence, interruption, replay, deadlines, interprocess takeover and persistent halt')
 }finally{
  if(old==null)delete process.env.LOCALAPPDATA
