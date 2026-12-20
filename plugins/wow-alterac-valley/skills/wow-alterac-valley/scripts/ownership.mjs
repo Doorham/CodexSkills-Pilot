@@ -27,6 +27,7 @@ export function ownership(thread, previous, recovery=false, runtime=globalThis.p
       return value
     }finally{closeSync(fd);unlinkSync(lock)}
   }
+  let transferredCast
   const state=change(old=>{
     if(!old && previous)throw Error('Missing transfer record')
     if(old?.nonce){
@@ -36,6 +37,7 @@ export function ownership(thread, previous, recovery=false, runtime=globalThis.p
       catch(e){if(e.code!=='ESRCH')throw e}
     }else if(old?.transfer && previous!==old.thread)throw Error('Previous thread ID required')
     else if(previous && old?.thread!==previous)throw Error('Wrong predecessor')
+    if(old?.transfer && previous===old.thread)transferredCast=old.pendingCast
     return {schema:1,thread,pid:Number.isInteger(runtime?.pid)?runtime.pid:null,nonce,halt:old?.halt===true || !!old?.nonce,
       last:old?.last??null,deadline:old?.deadline??0}
   })
@@ -48,5 +50,6 @@ export function ownership(thread, previous, recovery=false, runtime=globalThis.p
   function owns(){return state.nonce===nonce && read()?.nonce===nonce}
   return {owns,update,active:()=>owns() && !state.halt,
     status:()=>({...state,nonce:undefined}),
-    release:transfer=>update({nonce:'',transfer:!!transfer})}
+    transferredCast,
+    release:(transfer,pendingCast)=>update({nonce:'',transfer:!!transfer,pendingCast:transfer ? pendingCast : undefined})}
 }
