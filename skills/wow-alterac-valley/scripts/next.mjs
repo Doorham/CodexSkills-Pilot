@@ -2,7 +2,7 @@
 // 每组输入前重判。blocked 禁止输入，复查时间只触发观察。
 // 一个运行会话只有一个输入端。新判断使上一组立即失效。
 let current
-const allow=reason=>({reason})
+const allow=(reason,purpose)=>({reason,purpose})
 export function plan(s = {}) {
   current=undefined
   const result=decide(s)
@@ -57,6 +57,12 @@ function duty(s) {
   }
   return {}
 }
+function interfaceTask(s,guard={}){
+  if(s.自动行走 || s.移动中 || s.受控 || s.读条中 || s.战况变化)return
+  if(s.查看地图===true && s.看图授权===true)return {...guard,purpose:'map',reason:'核实地图'}
+  if(s.本轮播报===true && s.发言授权===true)return {...guard,purpose:'broadcast',reason:'按授权核实团队播报'}
+  if(s.需要重发状态===true && ['奥山','奥特兰克山谷'].includes(s.战场))return {...guard,purpose:'status',reason:'请求本轮信号'}
+}
 function decide(s) {
   if (s.运行 !== true || s.暂停 || s.实体Esc || s.达标) return '停手'
   if (s.控制异常 || s.结果未知) return '立即报告并停止连接，只读核实动作结果'
@@ -70,11 +76,22 @@ function decide(s) {
       return block('重新观察现场',{reviewInMs:0})
   }
   if (s.只有重复画面) return block('重新核实现场',{reviewInMs:0})
-  if (s.阶段 === '结算') return {exit:'result',reason:'正常离场并核实回城'}
+  if (s.阶段 === '结算') {
+    const proof=s.结算回读
+    if(!s.screenshotId || proof?.screenshotId!==s.screenshotId || !text(proof.标题) ||
+       !/^(?:(?:联盟|部落|我方|敌方)(?:方)?(?:获得|取得|赢得|战斗)?(?:了)?(?:获胜|胜利|战败|失败|胜出)|胜利|战败|失败|平局|战平|胜方[:：](?:联盟|部落))[!！。]?$/.test(proof.标题.replace(/\s/g,'')) ||
+       proof.按钮!=='离开比赛' || !Number.isFinite(proof.x)||!Number.isFinite(proof.y))
+      return block('核实本帧结算标题与离开比赛按钮')
+    return {exit:'result',reason:'正常离场并核实回城'}
+  }
   if (s.阶段 === '场内') {
     if (s.异常提示) return block('立即报告并核实异常、所在位置和限制',{handoff:true})
     if (s.生命 === '死亡') return allow('释放并确认落点')
-    if (s.生命 === '灵魂') return '观察复活与转送'
+    if (s.生命 === '灵魂') {
+      if(s.墓地等待复活===true && ['奥山','奥特兰克山谷'].includes(s.战场))
+        return interfaceTask(s) || '观察复活与转送'
+      return '观察复活与转送'
+    }
     if (s.生命 !== '存活') return '核实生命状态'
     if (s.受控) return '观察控制解除'
     if (s.读条中) return block('保护读条，结束或中断时重判')
@@ -110,7 +127,11 @@ function decide(s) {
         return {...guard,skill:'狼',reason:'闪电之盾已确认，变狼并核实形态'}
       }
     } else if (s.职业准备!=='可行动') {
-      return s.职业准备==='自动识别' ? {...guard,profession:true,reason:'核实职业准备'} : s.职业准备==='手动补项' ? {...guard,reason:'按职业流程处理缺项'} : block('核实本轮职业准备')
+      return s.职业准备==='自动识别' ? {...guard,profession:true,reason:'核实职业准备'} : s.职业准备==='手动补项' ? {...guard,purpose:'manual',reason:'按职业流程处理缺项'} : block('核实本轮职业准备')
+    }
+    if(!waiting && !gate){
+      const task=interfaceTask(s,guard)
+      if(task)return task
     }
     if (camera && !waiting && !gate) {
       if(!visible || s.自动行走!==false || s.移动中!==false)
@@ -138,9 +159,9 @@ function decide(s) {
   if (s.允许续排 !== true) return '保留队列并核对续排条件'
   if (s.背包已核 !== true) return '核对余额和约定奖章'
   if (s.限制解除 !== true) return block('核实逃亡者剩余时间')
-  if (s.快捷设置 === '待执行') return allow('执行 /avstate setup 并核实本轮 4/4')
+  if (s.快捷设置 === '待执行') return allow('执行 /avstate setup 并核实本轮 4/4','setup')
   if (s.快捷设置 === '待补核') return '核对插件加载和未确认的设置项'
-  if (s.准备完成 !== true) return allow('补齐必需准备')
+  if (s.准备完成 !== true) return allow('补齐必需准备','prepare')
   if (!['已排','空','有效邀请'].includes(s.队列)) return '核实队列'
   const audio=s.声音 || {}
   if (!['奥特兰克山谷','奥山','阿拉希盆地','暗矛群岛','战歌峡谷'].includes(s.战场)) return '核实本轮战场'
@@ -150,12 +171,13 @@ function decide(s) {
   if (!revivalVerified && receiverVerified && audio.采集不可用===true && audio.复活回显===true)
     return block('音频采集不可用，核实本轮回显替代授权')
   if (!revivalVerified || !receiverVerified) {
-    if (!audio.已测) return allow('实测本轮声音信号')
+    if (audio.采集不可用===true && audio.回显替代授权!==true) return block('核实本轮回显替代授权')
+    if (!audio.已测) return allow('实测本轮声音信号','sound')
     if (audio.已重载) return '报告缺失信号，修复后重测'
     if (s.暂不能重载) return '保留现场，安全时执行 /reload 并复测'
-    return allow('执行 /reload 后重新实测声音')
+    return allow('执行 /reload 后重新实测声音','reload')
   }
-  if (s.队列 === '有效邀请') return allow('接受并核实进场')
+  if (s.队列 === '有效邀请') return allow('接受并核实进场','invite')
   if (s.队列 === '已排') return '保留队列观察邀请'
-  return allow('入队并核实回显')
+  return allow('入队并核实回显','queue')
 }

@@ -7,16 +7,24 @@
 **输入入口**　从当前安装的 [control.mjs](../scripts/control.mjs) 导入 control 和 execute，启动后复用一个控制器。独立 [plan](../scripts/next.mjs) 和 next 用于模拟或展示，其返回值不能发键。需要报告明确点名时可独立使用同一模块的 namedReport 核对当场原话，结果不会改变现场决策。以下为调用顺序，现场字段由执行端从当前窗口核实。
 
 ```js
-const c = control(sky, windowId, {thread: threadId, previous: previousThreadId, onReview: 普通进度报告})
+const c = control(sky, windowId, {thread: threadId, previous: previousThreadId, 战场, 阵营, 需要准备, onReview: 普通进度报告})
+const batch = c.guides()
+console.log(batch.documents) // 仅送入本接管对话上下文，逐文读取全文
+```
+
+阅读全文后在同一会话下一次调用，禁止在输出前或同一脚本里自动回签。
+
+```js
+c.confirmGuides(batch.ticket)
 // 先核对 c.record().halt 和运行日志。明确暂停期间不激活也不观察。
 // 已获准且有输入权时首次激活，前台保持期间不重复激活。
 await c.activate()
 const view = await c.observe()
 // 若已锁定，先按「键鼠、暂停和移动」核实解除条件，满足条件后用本次画面 resume。
 // 萨满的现场还需包含下方职业回读和当前已核实的职业键位。
-const action = c.plan({...现场, screenshotId:view.screenshotId})
+let action = c.plan({...现场, screenshotId:view.screenshotId})
 if (action.blocked) {
-  console.log(action.reason) // 按原因只读核实、恢复技术锁或执行真正的交还
+  console.log(action.reason, c.guides().documents) // 按原因只读核实、恢复技术锁或执行真正的交还
 } else if (action.exit) {
   await c.exit({...已核实的离场按钮, 用途:'离场', screenshotId:view.screenshotId}, action, canContinue)
 } else if (现场.生命 === '死亡') {
@@ -33,9 +41,13 @@ if (action.blocked) {
 
 - 本机当前 Windows 用户共享一个输入所有者。首次运行用实际聊天 ID，previousThreadId 留空，正常换聊天用新旧两个 ID。无当前画面、重复取景凭证、动作已消费、旧进程仍占有、交接关系不符或当前控制器未签发动作，一律不输入。判断绑定本次取景，时限见[取景与守点复查](../SKILL.md#取景与守点复查)。新判断、取景、暂停和交接均作废旧动作。画面看不清时重新观察。调用者必须使用 observe 返回的 screenshotId，不自行生成取景凭证、拼装时间或套用旧聊天的现场。
 - 只有获授权且仍在运行时才传「运行:true」。明确暂停、实体 Esc、达标、人工交还和未知结果优先。工具要求交还时按工具要求处理。用户普通操作先让出。每组只提交互不依赖的已确认输入，不用旧观察决定下一组。仅委托自动识别并发键时才启用职业程序，独立监听按需执行 Listen。
-- 每次检查 canContinue 同步返回当前授权与输入权是否有效。独立键组用 c.act({action,keys,observe:true},canContinue)，execute 已自带组末取景。单键 c.key(key,action,canContinue,{observe:true})、文字 c.text(text,action,canContinue,{observe:true})、界面 c.ui(point,action,canContinue,{observe:true}) 和结算 c.exit(point,action,canContinue,{observe:true}) 也可直接返回组末画面。只看一次返回的画面，立即用于下一次判断。传 observe:false 或省略时，按实际需要再观察。按键时刻由 onKey(key,ms) 记录。萨满缺盾或需变狼时，优先用 execute、实际验证的 bindings（盾、狼）和组末画面；该动作只允许一项职业输入。ground、middle 和界面位置必须带本次 x、y、screenshotId。普通按钮用途限背包、地图、设置、队列、进场、职业、释放、交互、战场菜单、播报。离场只走 c.exit，场外「核对背包」为 true 时仅允许 B 或背包按钮。补盾、变狼按主文规定的顺序分别核实。
+- 每次检查 canContinue 同步返回当前授权与输入权是否有效。独立键组用 c.act({action,keys,observe:true},canContinue)，execute 已自带组末取景。单键 c.key(key,action,canContinue,{observe:true})、文字 c.text(text,action,canContinue,{observe:true})、界面 c.ui(point,action,canContinue,{observe:true}) 和结算 c.exit(point,action,canContinue,{observe:true}) 也可直接返回组末画面。只看一次返回的画面，立即用于下一次判断。传 observe:false 或省略时，按实际需要再观察。按键时刻由 onKey(key,ms) 记录。萨满缺盾或需变狼时，优先用 execute、实际验证的 bindings（盾、狼）和组末画面；该动作只允许一项职业输入。ground、middle 和界面位置必须带本次 x、y、screenshotId。普通按钮用途限背包、地图、设置、队列、进场、职业、释放、交互、播报。离场只走 c.exit，场外「核对背包」为 true 时仅允许 B 或背包按钮。补盾、变狼按主文规定的顺序分别核实。
 - 场内核实战场全名、角色名、职业、生命，存活时填职责（推进、跟队、守点、交互）、对象、现场依据。暗矛联盟出口核对阵营和门未开状态。读条、门未开、位移失败、异常提示及限制解除均取自现场。无可执行目标或无法观察时如实填入，交还用户。
-- 接管中断、暂停或锁定时，先按[原因与恢复条件](../SKILL.md#键鼠暂停和移动)判断。技术锁的全部恢复条件已满足时，用新图调用 `c.resume({授权恢复:true,现场可执行:true,screenshotId:view.screenshotId})` 后重新 plan。结束用 `await c.close()`，换聊用 `await c.close(true)` 保留原期限。
+- 交接或新控制器必须重新接收文档。战场暂未知可省略，先做只读定位，场内、场外和结算判断都传战场。场外、首次准备传「需要准备:true」。换图、补准备时若出现新增文档，读取 c.guides() 的 documents 全文，使用同批 ticket 调 c.confirmGuides 后重判，原图过期则重拍。同一控制器不重复读未变文档。缺文件或校验不符时从同一发行版补齐，禁止跳过。确认由执行端完成，不询问用户。
+- c.record().stopReason 区分 temporary 临时让出、pause 暂停、esc 实体 Esc、manual 工具交还、limit 达标、unsafe 无法安全执行、unknown 旧记录原因不明、technical 技术异常、review 守点到期。临时让出用 await c.interrupt()，新图确认输入空闲后重新判断。暂停用 await c.halt()，其余事件及时向 c.plan 如实传入。结束用 await c.close()，换聊用 await c.close(true)。
+- halt 为真时先按[恢复条件](../SKILL.md#键鼠暂停和移动)判断。除 technical、review 外，禁止激活或观察，直到收到真实新恢复指令并调用 `c.authorizeObservation({stopId:c.record().stopId,用户明确恢复:true,恢复消息ID:新消息ID})`。manual 还要工具已交还:true，limit 还要新目标已授权:true。仅允许核实现场。技术锁可直接只读核实，不等用户提醒。
+- 条件满足后用新图调用 `c.resume({授权恢复:true,现场可执行:true,screenshotId:view.screenshotId})` 再 plan。technical、review 还须逐项证实并在 resume 同传「旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true」。失联时先查原调用，按实际状态重新连接。禁止用技术恢复解除明确暂停。
+- 决定只准执行对应动作。结算传 `结算回读:{screenshotId,标题,按钮:'离开比赛',x,y}`，标题取实见胜负，c.exit 必须点同图同坐标。奥山灵魂已在墓地等待时另传「墓地等待复活:true」，仍禁止移动。开图传「查看地图、看图授权」，播报传「本轮播报、发言授权」，奥山重发传「需要重发状态」，场外军官重试走位传「军官交互失败」，手动补项传「已核实技能键」。字段按事实填写。命令框未开传「命令框状态:'待打开'」再按 Enter，c.text 只填对应命令，读回全文后传「命令框状态:'已核对待提交',已核对命令:实际全文」才可用 Enter 提交。各步重新 plan。
 
 - 「背包已核」只在本次应查余额与奖章已确认后成立。首次接手、暂停恢复和回城时重置。停手线优先于邀请。
 - 死亡计划只允许点击「释放」。场内交互须传用途「交互」及实际对象类型「旗帜」「友方」或「场景物件」，右击地面要避开人物。场外军官仍用右击交互。禁止用 Tab、退狼或右击敌人接战。

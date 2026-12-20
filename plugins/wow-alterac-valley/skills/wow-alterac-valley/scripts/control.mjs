@@ -1,3 +1,5 @@
+import {guides} from './guides.mjs'
+import {permit,authorize,cause,technical,canRecheck} from './permissions.mjs'
 import {claim,isShaman,plan} from './next.mjs'
 import {ownership} from './ownership.mjs'
 import {readFileSync} from 'node:fs'
@@ -21,9 +23,11 @@ export async function connect(pid,mode='preview',runtime=globalThis.process){
   return session(pid,mode,runtime)
 }
 
-export function control(sky, window, {thread,previous,recovery,runtime=globalThis.process,foregroundVerified=false,onReview=console.warn,timeout=4500}={}) {
+export function control(sky, window, {thread,previous,recovery,runtime=globalThis.process,foregroundVerified=false,战场,阵营,需要准备,onReview=console.warn,timeout=4500}={}) {
   if(window==null || !Number.isFinite(timeout)||timeout<=0)throw Error('Window and positive timeout required')
   if(typeof onReview!=='function')throw Error('Need review callback')
+  const docs=guides({战场,阵营,需要准备})
+  let observationGrant
   const owner=ownership(thread,previous,recovery===true,runtime)
   let reviewTimer,callPending=false
   let state=foregroundVerified===true?'ready':'background',frame,decision,deadline=0,running=false,child,stopTimer,stopping,epoch=0
@@ -45,13 +49,51 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
     if(child){const prior=child;child=undefined;stopping=prior.stop().finally(()=>{stopping=undefined})}
     return stopping
   }
-  function halt(){clearTimeout(reviewTimer);invalidate();owner.update({halt:true,deadline:0});return stopping}
+  function lock(reason){
+    clearTimeout(reviewTimer)
+    invalidate()
+    observationGrant=undefined
+    const rec=owner.status()
+    // An adapter error or timeout cannot weaken an explicit stop.
+    if(rec.halt && !technical(rec.stopReason))return stopping
+    owner.update({halt:true,stopReason:reason,stopId:randomUUID(),deadline:0,
+      ...(!technical(reason)?{audioId:null,pendingSetup:true}:{})})
+    return stopping
+  }
+  function halt(){return lock('pause')}
+  function checkObservation(){
+    const rec=owner.status()
+    if(!docs.ready())throw Error('Read and acknowledge current guides first')
+    if(rec.halt && !technical(rec.stopReason) && observationGrant?.id!==rec.stopId)
+      throw Error('Observation suspended: '+rec.stopReason)
+  }
+  function authorizeObservation(e){
+    const rec=owner.status()
+    if(!owner.owns() || !canRecheck(rec,e) || technical(rec.stopReason))throw Error('Explicit recovery event required')
+    invalidate()
+    observationGrant={id:rec.stopId,source:e.恢复消息ID}
+    owner.update({lastResume:observationGrant.source})
+  }
+  function resetSignals(){
+    invalidate()
+    owner.update({audioId:null})
+  }
+  function beginSignals(e={}){
+    if(!owner.active() || owner.status().stopReason==='temporary' || running || state!=='ready')throw Error('Active session required')
+    resetSignals()
+    if(!docs.requireFor({需要准备:true}))throw Error('Read preparation guide first')
+    if(e.背景声音!==true || !(e.采集已启动===true || (e.采集不可用===true && e.回显替代授权===true)))
+      throw Error('Start capture or verify authorized fallback first')
+    const id=randomUUID()
+    owner.update({audioId:id,audioFallback:e.采集已启动!==true,receiverStarted:e.监听已启动===true})
+    return id
+  }
   function cancelReview(){
     clearTimeout(reviewTimer)
     if(owner.status().deadline)owner.update({deadline:0})
   }
   function expireReview(){
-    halt()
+    lock('review')
     onReview('守点复查到期，已锁住自动输入。按恢复流程核实现况和输入权。')
   }
   function review(at){
@@ -70,6 +112,7 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
   checkDue()
   if(owner.active())review(owner.status().deadline)
   async function once(method,args={},skill) {
+    checkObservation()
     if(!owner.owns()||state==='busy'||state==='unknown')throw Error('Stop and reobserve: '+state)
     if(state==='background' && method!=='activate_window')throw Error('Activate first')
     state='busy'
@@ -90,12 +133,11 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
     } catch(e) {
       if(/user input was detected in this window; call get_window_state before continuing/i.test(String(e?.message??e))){
         state=method==='activate_window'?'background':'ready'
-        cancelReview()
-        invalidate()
+        yieldInput()
         throw e
       }
       state='unknown'
-      halt()
+      lock('technical')
       throw e
     } finally { clearTimeout(timer) }
   }
@@ -125,13 +167,38 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
     const observed=frame
     invalidate()
     const missingDuty=s.阶段==='场内' && s.生命==='存活' && s.输入!=='用户' && s.无可执行目标
-    if(s.暂停||s.实体Esc||s.人工交还||s.达标||s.控制异常||s.结果未知||s.无法观察||
-      (s.异常提示 && s.阶段!=='结算') || (missingDuty && s.自动行走!==true))halt()
-    if(owner.active() && s.输入==='用户')cancelReview()
+    const stop=cause(s) || (missingDuty && s.自动行走!==true ? 'unsafe' : null)
+    if(stop)lock(stop)
+    if(owner.active() && s.输入==='用户')yieldInput()
     const deny=reason=>Object.freeze({blocked:true,reason})
     if(!owner.active())return Object.freeze({blocked:true,handoff:true,reason:'保持停手，核实恢复授权与现场'})
     if(!observed || s.screenshotId!==observed.id || state!=='ready'||running)return deny('先取本次现场')
     if(s.阶段==='场内' && (typeof s.角色名!=='string'||!s.角色名.trim()||!['奥山','奥特兰克山谷','暗矛群岛','阿拉希盆地','战歌峡谷'].includes(s.战场)))return deny('核实本场角色和战场')
+    if(['场内','场外','结算'].includes(s.阶段) && !s.战场)return deny('先核实本场战场')
+    if(s.只有重复画面)return deny('重新核实现场')
+    if(!docs.requireFor(s)){
+      frame=observed
+      return deny('请读取 c.guides() 返回的新增文档并确认后重判')
+    }
+    if(owner.status().stopReason==='temporary' && s.输入==='空闲' && s.运行===true && performance.now()-observed.at<10000)
+      owner.update({stopReason:null})
+    if(s.提示链路已变化===true)owner.update({audioId:null,pendingSetup:true})
+    if(s.阶段==='场外'){
+      const rec=owner.status()
+      const sound=s.声音??{}
+      if(rec.pendingSetup){
+        if(s.快捷设置==='已确认' && s.设置回读?.screenshotId===observed.id &&
+            (s.设置回读.四项已核实===true || s.设置回读.回显==='[AlteracState] 4/4'))owner.update({pendingSetup:false})
+        else s={...s,快捷设置:s.快捷设置==='待补核'?'待补核':'待执行'}
+      }
+      const fresh=!!rec.audioId && sound.轮次===rec.audioId && sound.发令后新证据===true
+      s={...s,声音:{...sound,已重载:rec.reloaded===true || sound.已重载===true,
+        已测:fresh && sound.已测===true,
+        复活音:fresh && !rec.audioFallback && sound.复活回显===true && sound.复活音===true,
+        复活回显:fresh && sound.复活回显===true,
+        回显替代授权:fresh && rec.audioFallback===true && sound.回显替代授权===true,
+        接收状态:fresh && rec.receiverStarted===true ? sound.接收状态 : undefined}}
+    }
     // Fresh life transitions invalidate old casts even while the user controls
     // input. They never certify a buff or grant permission to send a key.
     if(performance.now()-observed.at<10000 && !s.只有重复画面){
@@ -174,9 +241,10 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
     }
     const action=plan({...s,新画面:true,
       观察毫秒:observed.at,当前毫秒:performance.now()})
+    if(['queue','invite'].includes(action.purpose) && owner.status().reloaded)owner.update({reloaded:false})
     if(action.blocked && (s.生命==='灵魂'||s.受控===true||s.读条中===true||s.门未开===true))cancelReview()
-    if(action.handoff){halt();return action}
-    if(action.blocked && missingDuty){halt();return {...action,handoff:true}}
+    if(action.handoff){lock('unsafe');return action}
+    if(action.blocked && missingDuty){lock('unsafe');return {...action,handoff:true}}
     if(!action.blocked || action.reviewInMs>0){
       checkDue()
       if(!owner.active())return Object.freeze({blocked:true,handoff:true,reason:'保持停手，核实恢复授权与现场'})
@@ -190,7 +258,12 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
         const inMatch=s.阶段==='场内'
         const shaman=inMatch && characterClass==='萨满'
         const bindings=shaman ? s.职业键位 : undefined
-        decision={action,inMatch,shaman,release:inMatch && s.生命==='死亡',
+        decision={action,inMatch,shaman,purpose:permit(s,action),alterac:['奥山','奥特兰克山谷'].includes(s.战场),
+          approach:s.军官交互失败===true,gate:['门前','已开'].includes(s.暗矛联盟出口),
+          broadcast:s.发言授权===true,manualKey:s.已核实技能键,
+          chatStep:s.命令框状态,command:s.已核对命令,
+          soundArmed:!!owner.status().audioId,receiverStarted:owner.status().receiverStarted,
+          resultX:s.结算回读?.x,resultY:s.结算回读?.y,release:inMatch && s.生命==='死亡',
           shieldKey:bindings?.盾,wolfKey:bindings?.狼,id:observed.id,nativeId:observed.nativeId,width:observed.width,height:observed.height,stopAfter:s.无可执行目标===true && action.toggle==='stop'}
       }
     }
@@ -198,14 +271,16 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
   }
   function take(action,check,kind,point){
     checkDue()
-    if(!decision||decision.action!==action||running||!valid()||state!=='ready'||stopping)throw Error('Fresh decision and input check required')
+    if(!docs.ready()||!decision||decision.action!==action||running||!valid()||state!=='ready'||stopping)throw Error('Fresh decision and input check required')
     const group=decision
     decision=undefined
     if(point && (point.screenshotId!==group.id || !Number.isFinite(point.x)||!Number.isFinite(point.y)))throw Error('Current point required')
     if((action.exit?'exit':action.profession?'profession':action.camera?'camera':group.release?'release':'normal')!==kind)throw Error('Wrong action type')
+    if(point && (point.x<0||point.y<0||point.x>=group.width||point.y>=group.height))throw Error('Point outside current screenshot')
     if(group.inMatch && point?.用途==='交互' && !['旗帜','友方','场景物件'].includes(point.对象类型))
       throw Error('Expected a non-hostile interaction')
     if(group.shaman && point?.用途==='职业' && !action.skill)throw Error('Expected a planned profession skill')
+    if(kind==='exit' && (!point || point.x!==group.resultX || point.y!==group.resultY))throw Error('Result button mismatch')
     const next=claim(action,check)
     const mark=epoch
     const canReadback=()=>{
@@ -231,6 +306,8 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
       if(keys.some(key=>reserved.includes(key.toUpperCase()) || !/^(?:[wasdqe]|up|down|left|right|space|m|b|escape|enter|control_l\+a)$/i.test(key)))
         throw Error('Expected navigation or interface keys')
     }
+    authorize(group,'keys',{keys,ground,middle})
+    if(group.purpose==='reload' && group.chatStep==='已核对待提交')owner.update({audioId:null,pendingSetup:true,reloaded:true})
     if(action.skill && (ground||middle||keys.length!==1))throw Error('Only one profession skill input allowed')
     if(action.inspect && (ground||middle||keys.length!==1||!/^b$/i.test(keys[0])))throw Error('Only bag inspection allowed')
     if((action.advance && !ground) || ground && middle || !!middle!==!!action.toggle || (action.toggle==='stop' && keys.length))throw Error('Wrong movement')
@@ -252,7 +329,7 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
       // The readback sends no input and must still verify a dispatched action
       // when only its old screenshot's input permit has expired.
       if(observe && (sent ? canReadback() : can()))return await capture()
-    } finally {running=false;if(stopAfter)halt()}
+    } finally {running=false;if(stopAfter)lock('unsafe')}
   }
   async function single(method,args,group,observe){
     if(!group.can())return
@@ -261,11 +338,15 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
       const result=await once(method,args,group.skill)
       if(observe===true && group.canReadback())return await capture()
       if(observe!==true)return result
-    }finally{running=false;if(group.stopAfter)halt()}
+    }finally{running=false;if(group.stopAfter)lock('unsafe')}
   }
   async function text(value,action,check,{observe=false}={}){
     const group=take(action,check,'normal')
-    if(action.inspect||action.advance||action.toggle||action.skill||typeof value!=='string'||/[\r\n]/.test(value)||(/^\s*\//.test(value)&&!/^\/(?:avstate(?: (?:setup|options|test|test-revived|send))?|avkeys(?: (?:auto|off))?|reload|i .+|instance .+|副本 .+)$/i.test(value)))throw Error('Unsupported command')
+    authorize(group.group,'text',value)
+    if(group.group.purpose==='sound'){
+      const rec=owner.status()
+      if(!rec.audioId || (value==='/avstate test' && !rec.receiverStarted))throw Error('Start signal capture before testing')
+    }
     return single('type_text',{text:value},group,observe)
   }
   async function ui(point,action,check,{observe=false}={}){
@@ -279,6 +360,7 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
     const button=point.mouse_button??'left'
     if(button!=='left' && !(button==='right' && point.用途==='交互'))throw Error('Right click requires an interaction control')
     const group=take(action,check,point.用途==='释放'?'release':'normal',point)
+    authorize(group.group,'ui',point)
     return single('click',{x:point.x,y:point.y,screenshotId:group.nativeId,mouse_button:button},group,observe)
   }
   async function exit(point,action,check,{observe=false}={}){
@@ -333,12 +415,27 @@ export function control(sky, window, {thread,previous,recovery,runtime=globalThi
       character,skill:cast.skill,confirmed:cast.confirmed,revivalSeen,elapsed,transferredAt:Date.now()
     } : undefined)
   }
-  async function interrupt(){cancelReview();invalidate();await stopping}
-  function resume({授权恢复,现场可执行,screenshotId}={}){
-    if(!frame || frame.id!==screenshotId || performance.now()-frame.at>=10000 || 授权恢复!==true || 现场可执行!==true || !owner.status().halt)throw Error('Verify recovery first')
-    owner.update({halt:false})
+  function yieldInput(){
+    if(owner.active()){
+      cancelReview()
+      owner.update({stopReason:'temporary'})
+    }
+    invalidate()
   }
-  return {act,ui,camera,interrupt,observe:capture,plan:judge,exit,profession,close,resume,halt,
+  async function interrupt(){yieldInput();await stopping}
+  function resume(e={}){
+    const rec=owner.status()
+    if(!owner.owns() || !frame || frame.id!==e.screenshotId || performance.now()-frame.at>=10000 ||
+        e.授权恢复!==true || e.现场可执行!==true || !rec.halt || running || callPending || state!=='ready')
+      throw Error('Verify recovery first')
+    if(technical(rec.stopReason)){
+      if(e.旧调用已结束!==true || e.结果已核实!==true || e.故障已解除!==true ||
+         e.输入空闲!==true || e.原授权有效!==true)throw Error('Verify technical recovery')
+    }else if(!observationGrant || observationGrant.id!==rec.stopId)throw Error('Explicit resume required')
+    observationGrant=undefined
+    owner.update({halt:false,stopReason:null,stopId:null})
+  }
+  return {guides:docs.read,confirmGuides:docs.confirm,authorizeObservation,beginSignals,resetSignals,act,ui,camera,interrupt,observe:capture,plan:judge,exit,profession,close,resume,halt,
     activate:()=>{invalidate();return once('activate_window')},
     key:(key,action,check,{observe=false,onKey}={})=>act({keys:[key],action,observe,onKey},check),text,status:()=>state,record:()=>({...owner.status(),callPending})}
 }

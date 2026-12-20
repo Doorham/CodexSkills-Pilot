@@ -38,14 +38,22 @@ export function ownership(thread, previous, recovery=false, runtime=globalThis.p
     }else if(old?.transfer && previous!==old.thread)throw Error('Previous thread ID required')
     else if(previous && old?.thread!==previous)throw Error('Wrong predecessor')
     if(old?.transfer && previous===old.thread)transferredCast=old.pendingCast
-    return {schema:1,thread,pid:Number.isInteger(runtime?.pid)?runtime.pid:null,nonce,halt:old?.halt===true || !!old?.nonce,
+    const halted=old?.halt===true || !!old?.nonce
+    const reason=old?.halt ? old.stopReason || 'unknown' : old?.nonce ? 'technical' : null
+    return {schema:1,thread,pid:Number.isInteger(runtime?.pid)?runtime.pid:null,nonce,halt:halted,
+      stopReason:reason || (old?.stopReason==='temporary' ? 'temporary' : null),stopId:halted ? old.stopId || randomUUID() : null,lastResume:old?.lastResume,
+      audioId:old?.transfer && (!halted || ['technical','review'].includes(reason)) ? old.audioId : null,
+      audioFallback:old?.transfer && old.audioFallback===true,
+      receiverStarted:old?.transfer && old.receiverStarted===true,
+      pendingSetup:!!old?.pendingSetup,reloaded:!!old?.reloaded,
       last:old?.last??null,deadline:old?.deadline??0}
   })
   function update(patch){
-    return change(old=>{
+    const next=change(old=>{
       if(old?.nonce!==nonce)throw Error('Ownership lost')
-      return Object.assign(state,patch)
+      return {...state,...patch}
     })
+    return Object.assign(state,next)
   }
   function owns(){return state.nonce===nonce && read()?.nonce===nonce}
   return {owns,update,active:()=>owns() && !state.halt,

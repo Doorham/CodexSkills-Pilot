@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict'
 import {plan,namedReport} from './next.mjs'
-import {execute,control} from './control.mjs'
+import {execute,control as create} from './control.mjs'
+function control(sky,id,opts){
+  const c=create(sky,id,{战场:'暗矛群岛',需要准备:true,...opts})
+  const receive=()=>{
+    const {ticket,documents}=c.guides()
+    assert.ok(documents.every(d=>d.text.length>0))
+    c.confirmGuides(ticket)
+  }
+  receive()
+  return {...c,plan(f){
+    const a=c.plan(f)
+    if(a.blocked && c.guides().ticket){receive();return c.plan(f)}
+    return a
+  }}
+}
 const base={运行:true,输入:'空闲',新画面:true,阶段:'场内',生命:'存活',职业准备:'可行动'}
 const travel={职责:'推进',对象:'旗座',现场依据:'通路可达',起跑可直达:true}
 const hold={...travel,防守仍有效:true,职责:'守点',目标已到:true,复查条件:'敌人接近旗座',观察毫秒:100,当前毫秒:100}
@@ -27,7 +41,7 @@ assert.equal(p({...hold,无可执行目标:true}).handoff,true)
 assert.equal(p({...hold,自动行走:true}).toggle,'stop')
 assert.equal(p({...hold,生命:'死亡'}).reason,'释放并确认落点')
 assert.equal(p({...hold,触发离场:true}).exit,undefined)
-assert.match(p({阶段:'结算',异常提示:true}).reason,/正常离场/)
+assert.match(p({阶段:'结算',异常提示:true,screenshotId:1,结算回读:{标题:'联盟获胜',按钮:'离开比赛',screenshotId:1,x:1,y:1}}).reason,/正常离场/)
 assert.match(p({...travel,位移失败:true}).reason,/改选/)
 assert.equal(p({...travel,位移失败:true}).advance,true)
 assert.equal(p({...travel,位移失败:true,起跑可直达:false}).advance,false)
@@ -157,7 +171,7 @@ try{
  await c.observe()
  await assert.rejects(c.key('f',prev,ok))
  const valid=await observe()
- await c.act({action:valid,keys:['f','x']},()=>events.length===0)
+ await c.act({action:valid,keys:['w','d']},()=>events.length===0)
  await assert.rejects(c.key('x',valid,ok))
  await assert.rejects(c.act({action:await observe(),ground:{screenshotId:'bad',x:1,y:1}},ok))
  const point=()=>({用途:'离场',screenshotId:'s'+seq,x:1,y:1})
@@ -169,36 +183,41 @@ try{
  assert.equal(reported.seekCombat,undefined)
  assert.equal(reported.blocked,undefined)
  await assert.rejects(c.exit(point(),reported,ok))
- const exit=await observe({阶段:'结算'})
+ const exit=await observe({阶段:'结算',结算回读:{标题:'联盟获胜',按钮:'离开比赛',screenshotId:'s'+(seq+1),x:1,y:1}})
  await c.exit(point(),exit,ok)
  await assert.rejects(c.exit(point(),exit,ok))
- assert.deepEqual(events,['f','right','left'])
+ assert.deepEqual(events,['w','right','left'])
  assert.equal((await observe({输入:'用户'})).blocked,true)
  assert.equal((await observe()).blocked,undefined)
  const hand=await observe({无可执行目标:true})
  assert.equal(hand.handoff,true)
- assert.equal((await observe()).blocked,true)
+ await assert.rejects(c.observe(),/suspended/)
  await c.close(true)
  other("control({},1,{thread:'new'})",false)
  other(String.raw`
    let i=0
-   const c=control({activate_window(){},get_window_state(){return {screenshotId:'new'+(++i)}},press_key(){throw Error('Unexpected input')}},1,{thread:'new',previous:'old'})
+   const c=control({activate_window(){},get_window_state(){return {screenshotId:'new'+(++i)}},press_key(){throw Error('Unexpected input')}},1,{thread:'new',previous:'old',战场:'暗矛群岛'})
+   c.confirmGuides(c.guides().ticket)
+   await assert.rejects(c.activate(),/suspended/)
+   c.authorizeObservation({stopId:c.record().stopId,用户明确恢复:true,恢复消息ID:'user1'})
    await c.activate()
    assert.equal(c.record().halt,true)
-   assert.equal(c.plan({运行:true,输入:'空闲',阶段:'结算',...await c.observe()}).blocked,true)
-   assert.throws(()=>c.resume({授权恢复:true,现场可执行:true,screenshotId:'stale'}))
+   assert.equal(c.plan({运行:true,输入:'空闲',战场:'暗矛群岛',阶段:'结算',...await c.observe()}).blocked,true)
+   assert.throws(()=>c.resume({旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true,screenshotId:'stale'}))
    const v=await c.observe()
-   c.resume({...v,授权恢复:true,现场可执行:true})
-   assert.equal(c.plan({...v,运行:true,输入:'空闲',阶段:'结算'}).exit,'result')
+   c.resume({...v,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
+   assert.equal(c.plan({...v,运行:true,输入:'空闲',战场:'暗矛群岛',阶段:'结算',结算回读:{标题:'联盟获胜',按钮:'离开比赛',screenshotId:v.screenshotId,x:1,y:1}}).exit,'result')
    c.plan({暂停:true})
    await c.close(true)
  `)
  await assert.rejects(c.activate())
  const d=control(sky,1,{thread:'third',previous:'new'})
  assert.equal(d.record().halt,true)
+ await assert.rejects(d.observe(),/suspended/)
+ d.authorizeObservation({stopId:d.record().stopId,用户明确恢复:true,恢复消息ID:'user2'})
  await d.activate()
  const view=await d.observe()
- d.resume({...view,授权恢复:true,现场可执行:true})
+ d.resume({...view,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
  const a=d.plan({...view,...world,...hold})
  assert.ok(a.reviewInMs>0 && a.reviewInMs<=10000)
  const due=d.record().deadline
@@ -230,10 +249,12 @@ try{
  assert.equal(slots.record().pid,null)
  await slots.activate()
  const first=await slots.observe()
- slots.resume({...first,授权恢复:true,现场可执行:true})
- const firstAction=slots.plan({...base,...outside,...first})
+ slots.resume({...first,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
+ outside.声音={轮次:slots.beginSignals({背景声音:true,采集已启动:true}),复活音:true,复活回显:true,发令后新证据:true}
+ outside.快捷设置='已确认'
+ const firstAction=slots.plan({...base,...outside,...await slots.observe()})
  const second=await slots.observe()
- const secondAction=slots.plan({...base,...outside,...second})
+ const secondAction=slots.plan({...base,...outside,...second,设置回读:{screenshotId:second.screenshotId,四项已核实:true}})
  assert.notEqual(first.screenshotId,second.screenshotId)
  await assert.rejects(slots.ui({用途:'进场',x:1,y:2,screenshotId:first.screenshotId},secondAction,ok))
  await assert.rejects(slots.ui({用途:'进场',x:1,y:2,screenshotId:first.screenshotId},firstAction,ok))
@@ -254,15 +275,15 @@ try{
  const afterClick=await slots.ui({用途:'进场',x:1,y:2,screenshotId:fifth.screenshotId},fifthAction,ok,{observe:true})
  assert.equal(slotCaptures,beforeReadback+1)
  assert.notEqual(afterClick.screenshotId,fifth.screenshotId)
- const command=slots.plan({...base,...outside,...afterClick})
- const afterText=await slots.text('/avstate test',command,ok,{observe:true})
+ const command=slots.plan({...base,...outside,...afterClick,声音:{}})
+ const afterText=await slots.text('/avstate test-revived',command,ok,{observe:true})
  assert.equal(slotCaptures,beforeReadback+2)
- assert.deepEqual(slotTexts,['/avstate test'])
- const keyAction=slots.plan({...base,...outside,...afterText})
+ assert.deepEqual(slotTexts,['/avstate test-revived'])
+ const keyAction=slots.plan({...base,...outside,...afterText,背包已核:false,核对背包:true})
  const afterKey=await slots.key('B',keyAction,ok,{observe:true})
  assert.equal(slotCaptures,beforeReadback+3)
  assert.deepEqual(slotKeys,['B'])
- const resultAction=slots.plan({...base,...afterKey,阶段:'结算'})
+ const resultAction=slots.plan({...base,...afterKey,战场:'暗矛群岛',阶段:'结算',结算回读:{标题:'部落获胜',按钮:'离开比赛',screenshotId:afterKey.screenshotId,x:1,y:2}})
  const afterExit=await slots.exit({用途:'离场',x:1,y:2,screenshotId:afterKey.screenshotId},resultAction,ok,{observe:true})
  assert.equal(slotCaptures,beforeReadback+4)
  assert.ok(afterExit.screenshotId)
@@ -326,12 +347,12 @@ try{
      await guard.activate()
      const first=await guard.observe()
      mono+=8764
-     const action=guard.plan({...world,...hold,...first})
+     const action=guard.plan({...world,...hold,...first,查看地图:true,看图授权:true})
      assert.equal(action.inputInMs,1236)
      assert.equal(action.reviewInMs,10000)
      const due=guard.record().deadline
      assert.equal(due,Date.now()+10000)
-     const result=await guard.act({action,ground:{x:1,y:1,screenshotId:first.screenshotId},observe:true},ok)
+     const result=await guard.ui({用途:'地图',x:1,y:1,screenshotId:first.screenshotId},action,ok,{observe:true})
      assert.ok(result?.screenshotId)
      assert.equal(clicks,1)
      assert.equal(captures,2)
@@ -358,7 +379,7 @@ try{
      assert.equal(guard.record().halt,true)
      assert.equal(reviews,1)
      const recoveryView=await guard.observe()
-     guard.resume({...recoveryView,授权恢复:true,现场可执行:true})
+     guard.resume({...recoveryView,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
      assert.equal(guard.plan({...world,...hold,...recoveryView}).blocked,undefined)
      assert.equal(guard.record().halt,false)
      const waitingView=await guard.observe()
@@ -383,7 +404,7 @@ try{
    try{
      await caster.activate()
      let view=await caster.observe()
-     if(caster.record().halt)caster.resume({...view,授权恢复:true,现场可执行:true})
+     if(caster.record().halt)caster.resume({...view,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
      const shaman={...world,职业:'萨满',职业准备:'界面萨满',职业键位:bindings,起跑可直达:false,补盾后毫秒:60000}
      const judge=(view,盾,狼,extra={})=>caster.plan({...shaman,...view,职业回读:readback(view,盾,狼),...extra})
      const fresh=async (盾,狼,extra)=>judge(await caster.observe(),盾,狼,extra)
@@ -540,8 +561,9 @@ try{
    let finishInput
    const lateInput=new Promise(resolve=>{finishInput=resolve})
    current=control({...adapter,press_key:()=>lateInput},1,{thread:'late',foregroundVerified:true,timeout:20})
+   current.authorizeObservation({stopId:current.record().stopId,用户明确恢复:true,恢复消息ID:'user3'})
    const resumeView=await current.observe()
-   current.resume({...resumeView,授权恢复:true,现场可执行:true})
+   current.resume({...resumeView,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
    const delayedShield=await checkCast(false)
    await assert.rejects(current.key('F',delayedShield,ok),/No reply/)
    assert.equal(current.record().halt,true)
@@ -556,7 +578,7 @@ try{
    current=open('recovered','late')
    try{
      const recovery=await current.observe()
-     current.resume({...recovery,授权恢复:true,现场可执行:true})
+     current.resume({...recovery,旧调用已结束:true,结果已核实:true,故障已解除:true,输入空闲:true,原授权有效:true,授权恢复:true,现场可执行:true})
      assert.match((await checkCast(false)).reason,/核实补盾结果/)
      assert.match((await checkCast('闪电之盾')).reason,/等足两秒/)
      mono+=2000

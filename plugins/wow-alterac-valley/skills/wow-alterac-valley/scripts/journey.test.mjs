@@ -41,7 +41,13 @@ async function runMatch(战场,method,stage,disruption){
     press_key:({key})=>send(key),
     click:({x,mouse_button})=>send(mouse_button+'-'+x)
   }
-  const open=(thread,previous)=>control(adapter,1,{runtime,thread,previous,foregroundVerified:true})
+  const open=(thread,previous)=>{
+    const controller=control(adapter,1,{runtime,thread,previous,foregroundVerified:true,战场,需要准备:true})
+    const bundle=controller.guides()
+    assert.ok(bundle.documents.length>=5)
+    controller.confirmGuides(bundle.ticket)
+    return controller
+  }
   let c=open('first')
   const base={运行:true,输入:'空闲',战场,角色名:'测试',职业:'萨满',职业键位:bindings}
   const route={阶段:'场内',生命:'存活',职责:'推进',对象:'主路',现场依据:'前方可通行',起跑可直达:true}
@@ -60,9 +66,10 @@ async function runMatch(战场,method,stage,disruption){
     return execute(c,action,{bindings,ground:point(view,30),canContinue:allowed})
   }
   try{
+    const 轮次=c.beginSignals({背景声音:true,采集已启动:true,监听已启动:true})
     let view=await c.observe()
     const invite=plan(view,{阶段:'场外',允许续排:true,背包已核:true,准备完成:true,限制解除:true,
-      队列:'有效邀请',声音:{复活音:true,接收状态:'test'}})
+      队列:'有效邀请',声音:{轮次,发令后新证据:true,复活回显:true,复活音:true,接收状态:'test'}})
     assert.match(invite.reason,/接受/)
     view=await c.ui({...point(view,10),用途:'进场'},invite,allowed,{observe:true})
     for(let life=0;life<2;life++){
@@ -101,7 +108,8 @@ async function runMatch(战场,method,stage,disruption){
           assert.equal(plan(view,{...route,暂停:true}).blocked,true)
           assert.equal(c.record().halt,true)
           await assert.rejects(dispatch(view,step,action))
-          // Simulate explicit authorization after the pause.
+          await assert.rejects(c.observe(),/suspended/)
+          c.authorizeObservation({stopId:c.record().stopId,用户明确恢复:true,恢复消息ID:'user-'+life+'-'+step})
           view=await c.observe()
           c.resume({...view,授权恢复:true,现场可执行:true})
         }
@@ -116,7 +124,7 @@ async function runMatch(战场,method,stage,disruption){
         }
       }
     }
-    const result=plan(view,{阶段:'结算'})
+    const result=plan(view,{阶段:'结算',结算回读:{标题:'联盟获胜',按钮:'离开比赛',screenshotId:view.screenshotId,x:50,y:100}})
     view=await c.exit({...point(view,50),用途:'离场'},result,allowed,{observe:true})
     assert.equal(plan(view,{阶段:'场外',达标:true}).blocked,true)
     assert.equal(c.record().halt,true)
